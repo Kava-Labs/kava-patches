@@ -32,8 +32,8 @@
     "deployed": "v0.47.15-iavl-v1-kava.1",
     "release_branch": "kava-v0.47.17-iavl-v1-release-x",
     "planned_tag": "v0.47.17-iavl-v1-kava.1",
-    "review_commit": "1de9260f0006677a0dad7bf3fa1112ed9ee8cc94",
-    "tree": "3f79219213d82c2971aa50c7a8ffc57c24ff413a"
+    "review_commit": "98442c371d74ed08a8a8b8897629295d51302ba6",
+    "tree": "e7f6c3f494d7ad36639eb1d0184ec2ef4454f4fe"
   },
   "ethermint": {
     "upstream": "https://github.com/evmos/ethermint.git",
@@ -43,8 +43,8 @@
     "deployed": "v0.21.0-kava-v27.0",
     "release_branch": "kava/release/v0.29.0",
     "planned_tag": "v0.21.0-kava-v29.0",
-    "review_commit": "ea31f9bc8fd2a110746d38c3d9517bb81b98996e",
-    "tree": "0f0fc211b43b5dd85dcd1a6b27ce4cfc21648257",
+    "review_commit": "515456b3778568bbb68e71c411720de5b63c6c2d",
+    "tree": "7eea40325b844ed623152ce82791b0efa2e2597b",
     "checkpoints": {
       "17": "3e75fec09cc458ce38ad667e2fa123f83deff980"
     }
