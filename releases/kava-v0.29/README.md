@@ -16,6 +16,10 @@ The starting point for this audit is the dependency set shipped by Kava v0.28.2.
 - **Ethermint tooling.** Update the Go and Nix inputs and the matching SDK replacements. Keep the RPC test's format-string fix. The Nix integration suite uses Nix 2.36. The schema compatibility check compares the initial replay with the deployed Kava tag. The 20-file lint cleanup is reviewed independently of the release series.
 - **Kava integration.** IBC v7.10.0 is the upstream module. The two vendored protobuf inputs follow their dependency tags. The chain runtime uses Go 1.27.4. Its descriptor generator uses Go 1.26.11 to preserve reproducible descriptor bytes. The Kava Go PR covers vet diagnostics and the numeric-zero test. [Go PR](https://github.com/Kava-Labs/kava/pull/2099) · [Dependency PR](https://github.com/Kava-Labs/kava/pull/2100)
 
+## Security review before tagging
+
+CometBFT patches 7–9 update the eight modules identified by the standalone scan, the OpenPGP armor import and its encoding fixture, and the Go toolchain used by CI. SDK patches 11–13 align the standalone dependency graphs, address the additional GitHub and Go advisories, and isolate two CLI test fixtures. Ethermint patches 23–24 consume those reviewed commits and the upstream gomod2nix Git fallback. The validator scan still reports six findings in go-ethereum v1.10.26. Updating the EVM implementation needs a separate compatibility review. [CometBFT security PR](https://github.com/Kava-Labs/cometbft/pull/9) · [SDK security PR](https://github.com/Kava-Labs/cosmos-sdk/pull/562) · [Upstream Nix fix](https://github.com/nix-community/gomod2nix/commit/be828766411cad04c194c8f714d46aa2b2596362)
+
 ## Reviewing and releasing
 
 Run `python3 scripts/verify-release.py releases/kava-v0.29` from the registry root. For an offline replay, append `--local /path/to/kavalabs` pointing to clones containing the vendor tags and review commits. The verifier fetches the recorded inputs into a temporary checkout, runs each patch through `git am`, and checks the final tree against the actual fork commit.
