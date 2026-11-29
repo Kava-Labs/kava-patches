@@ -1,0 +1,97 @@
+From 79f31b0fafda51afb887a49c8e25166ffd1412f7 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:16:55 -0700
+Subject: [PATCH 19/22] build: pin and verify the upstream-based Kava fork
+ candidates
+
+---
+ go.mod         |  6 +++---
+ go.sum         | 12 ++++++------
+ gomod2nix.toml | 12 ++++++------
+ 3 files changed, 15 insertions(+), 15 deletions(-)
+
+diff --git a/go.mod b/go.mod
+index a11380e6111121c532686ec003d4ad4a3885a39a..ecb353014e44711b3a939c5b2fbc3d503ca58150 100644
+--- a/go.mod
++++ b/go.mod
+@@ -227,7 +227,7 @@ replace (
+ 	// use cosmos keyring
+ 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
+ 	// Use cosmos-sdk fork with staking transfer events, and custom tally handler support
+-	github.com/cosmos/cosmos-sdk => github.com/kava-labs/cosmos-sdk v0.47.17-iavl-v1-kava.1
++	github.com/cosmos/cosmos-sdk => github.com/kava-labs/cosmos-sdk v0.47.16-0.20261129181348-6dcbe00c1c72
+ 	// Fix upstream GHSA-h395-qcrw-5vmq vulnerability.
+ 	// TODO Remove it: https://github.com/cosmos/cosmos-sdk/issues/10409
+ 	github.com/gin-gonic/gin => github.com/gin-gonic/gin v1.9.0
+@@ -236,9 +236,9 @@ replace (
+ 
+ retract v0.21.0-kava-v26.3 // incorrectly upgraded to iavl-v1
+ 
+-replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.18-kava.1
++replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3
+ 
+-replace github.com/cosmos/iavl => github.com/kava-labs/iavl v1.2.9-kava.1
++replace github.com/cosmos/iavl => github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5
+ 
+ replace github.com/dgrijalva/jwt-go => github.com/golang-jwt/jwt/v4 v4.4.2
+ 
+diff --git a/go.sum b/go.sum
+index 5c9837c4ba848391caea590f59462f208131dd13..92b90ab1865b2dffbe2d69fe7a361fdc28bf7f68 100644
+--- a/go.sum
++++ b/go.sum
+@@ -801,12 +801,12 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.18-kava.1 h1:Gfocqy4pmT2SYo6Gjh8AZ0lhV8hzqGQZOw4U/DasXII=
+-github.com/kava-labs/cometbft v0.37.18-kava.1/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
+-github.com/kava-labs/cosmos-sdk v0.47.17-iavl-v1-kava.1 h1:EEpvjjB55vYiyMFetEWeujOEAWeJb2X5g1Sj0DucyDs=
+-github.com/kava-labs/cosmos-sdk v0.47.17-iavl-v1-kava.1/go.mod h1:M0GabkGkRGMMex55t7RU0aB0kvhi7/56a5rc13IPO2w=
+-github.com/kava-labs/iavl v1.2.9-kava.1 h1:r8Q6dhBR5AhIKW79QqK2R733l8rN7TeUnEu+pm784bA=
+-github.com/kava-labs/iavl v1.2.9-kava.1/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
++github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3 h1:7BbEVJYbGNuurZ+KK498D7m6RPqYJ6uHEr4dWdWro4s=
++github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
++github.com/kava-labs/cosmos-sdk v0.47.16-0.20261129181348-6dcbe00c1c72 h1:fJbx586ZBDuVroNycqPjEDIorpovOv6L3j+WRbrKpQo=
++github.com/kava-labs/cosmos-sdk v0.47.16-0.20261129181348-6dcbe00c1c72/go.mod h1:FbKrWcLtbuzC7GvTUTMMK8aek1gtnzmQle1VSKuoMEI=
++github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
++github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+ github.com/kisielk/errcheck v1.2.0/go.mod h1:/BMXB+zMLi60iA8Vv6Ksmxu/1UDYcXs4uQLJ+jE2L00=
+ github.com/kisielk/errcheck v1.5.0/go.mod h1:pFxgyoBC7bSaBwPgfKdkLd5X25qrDl4LWUI2bnpBCr8=
+diff --git a/gomod2nix.toml b/gomod2nix.toml
+index 764c3b89daff198add68e9d4d0a4783c6fcc202a..27c0a9ce51296d3fced5b45015fcbff8442efbc9 100644
+--- a/gomod2nix.toml
++++ b/gomod2nix.toml
+@@ -123,8 +123,8 @@ schema = 3
+     version = "v1.0.0"
+     hash = "sha256-z/0E0NiEGo7zxM7d94ImgUf8P0/KG6hbP9T4Vuym4p0="
+   [mod."github.com/cometbft/cometbft"]
+-    version = "v0.37.18-kava.1"
+-    hash = "sha256-RzVV8hphAVOnvPB6LxMT6Z2xrL6FyBLL7hROXRVLbkY="
++    version = "v0.37.19-0.20261129180949-62fdc1c466d3"
++    hash = "sha256-40TxXJ4mug6/SjxvI3MLbQ8WZCRtRkK0GQ0VvKEwgf0="
+     replaced = "github.com/kava-labs/cometbft"
+   [mod."github.com/cometbft/cometbft-db"]
+     version = "v0.9.5"
+@@ -142,8 +142,8 @@ schema = 3
+     version = "v1.0.0-beta.5"
+     hash = "sha256-Fy/PbsOsd6iq0Njy3DVWK6HqWsogI+MkE8QslHGWyVg="
+   [mod."github.com/cosmos/cosmos-sdk"]
+-    version = "v0.47.17-iavl-v1-kava.1"
+-    hash = "sha256-7hzRVUfDSGE9aEuA1xFsTwUSLqTig0Z8GRFK9wzaODA="
++    version = "v0.47.16-0.20261129181348-6dcbe00c1c72"
++    hash = "sha256-ppTIMN+gIOjUhfLxREr+X64MMzegjh+9L8uRSpdn8W8="
+     replaced = "github.com/kava-labs/cosmos-sdk"
+   [mod."github.com/cosmos/go-bip39"]
+     version = "v1.0.0"
+@@ -155,8 +155,8 @@ schema = 3
+     version = "v1.7.0"
+     hash = "sha256-ZkEUImxBBo8Q/6c7tVR0rybpLbtlplzvgfLl5xvtV00="
+   [mod."github.com/cosmos/iavl"]
+-    version = "v1.2.9-kava.1"
+-    hash = "sha256-g/UxnOqAeeeNrNWV+t08Xd4WiiK8V0+SJWeuok05Kng="
++    version = "v1.1.3-0.20261128222702-50291d68ddd5"
++    hash = "sha256-GTgy6QwaVB0mzyR5mJ3UddddxrriKV71QzK98gqD1zA="
+     replaced = "github.com/kava-labs/iavl"
+   [mod."github.com/cosmos/ibc-go/v7"]
+     version = "v7.10.0"

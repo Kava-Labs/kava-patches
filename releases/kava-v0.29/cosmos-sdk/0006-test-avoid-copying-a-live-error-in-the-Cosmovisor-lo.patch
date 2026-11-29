@@ -1,0 +1,25 @@
+From aa81e335026185258e9113ee64c94526c8d4e055 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 15:46:38 -0700
+Subject: [PATCH 06/10] test: avoid copying a live error in the Cosmovisor log
+ capture
+
+---
+ tools/cosmovisor/cmd/cosmovisor/init_test.go | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/tools/cosmovisor/cmd/cosmovisor/init_test.go b/tools/cosmovisor/cmd/cosmovisor/init_test.go
+index 471721b67738e93903f7e19937721506ebb85aa0..ab4d1e832d13b01ec60af33c7fdb5f7a5629b169 100644
+--- a/tools/cosmovisor/cmd/cosmovisor/init_test.go
++++ b/tools/cosmovisor/cmd/cosmovisor/init_test.go
+@@ -168,8 +168,8 @@ func (p *BufferedPipe) Start() {
+ 	p.buffer = make(chan []byte)
+ 	go func() {
+ 		var b bytes.Buffer
+-		if _, p.Error = io.Copy(&b, p.BufferReader); p.Error != nil {
+-			b.WriteString("buffer error: " + p.Error.Error())
++		if _, err := io.Copy(&b, p.BufferReader); err != nil {
++			b.WriteString("buffer error: " + err.Error())
+ 		}
+ 		p.buffer <- b.Bytes()
+ 	}()

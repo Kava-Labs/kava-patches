@@ -1,0 +1,28 @@
+From 579c21dd62c464d06a5cd6b8ee3df95420c04e43 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 14:54:58 -0700
+Subject: [PATCH 6/7] test: verify the physical root key independently of node
+ lookup
+
+---
+ mutable_tree_test.go | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/mutable_tree_test.go b/mutable_tree_test.go
+index 3b4c6417250ec170c9992c1f7fdced959ec9392c..039fb874f4a113e00d5efef1d6e10ab70b147b57 100644
+--- a/mutable_tree_test.go
++++ b/mutable_tree_test.go
+@@ -1517,9 +1517,10 @@ func TestMutableTree_InitialVersion_FirstVersion(t *testing.T) {
+ 		require.Error(t, err)
+ 		require.ErrorContains(t, err, "error reading Node.", "root node at initialVersion should be a reference node")
+ 
+-		_, err = tree.ndb.GetNode(GetRootKey(1))
+-		require.Error(t, err)
+-		require.ErrorContains(t, err, "Value missing for key", "(1, 1) should not exist")
++		// GetNode can fall back to nonce 0, so check the physical (1, 1) key directly.
++		hasVersionOneRoot, err := tree.ndb.hasVersion(1)
++		require.NoError(t, err)
++		require.False(t, hasVersionOneRoot, "(1, 1) should not exist")
+ 
+ 		rnk := &NodeKey{version: 1, nonce: 0}
+ 		node, err := tree.ndb.GetNode(rnk.GetKey())

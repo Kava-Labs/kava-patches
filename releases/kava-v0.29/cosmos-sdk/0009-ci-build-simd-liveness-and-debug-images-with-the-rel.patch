@@ -1,0 +1,31 @@
+From bdefbcb8a6d75481c09628d3e02f3b4d7e081d66 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:21:57 -0700
+Subject: [PATCH 09/10] ci: build simd liveness and debug images with the
+ release Go version
+
+---
+ contrib/images/simd-dlv/Dockerfile | 2 +-
+ contrib/images/simd-env/Dockerfile | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/contrib/images/simd-dlv/Dockerfile b/contrib/images/simd-dlv/Dockerfile
+index b3a67673c64a6f20d7a069098052b5e9e10f319a..3c13ca92ce66b01dfe33518805c324e368a2866c 100644
+--- a/contrib/images/simd-dlv/Dockerfile
++++ b/contrib/images/simd-dlv/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.20-alpine AS build
++FROM golang:1.27.4-alpine AS build
+ 
+ RUN apk add build-base git linux-headers libc-dev
+ RUN go install github.com/go-delve/delve/cmd/dlv@latest
+diff --git a/contrib/images/simd-env/Dockerfile b/contrib/images/simd-env/Dockerfile
+index 29e18f9efe6337a2b5cad1c2443b5549ddf6faf2..28e43712e6f216df5096203fec17105df9783920 100644
+--- a/contrib/images/simd-env/Dockerfile
++++ b/contrib/images/simd-env/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.20-alpine AS build
++FROM golang:1.27.4-alpine AS build
+ 
+ RUN apk add build-base git linux-headers
+ 

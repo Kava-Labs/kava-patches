@@ -1,0 +1,27 @@
+From 3920dc6401f88dfb78b9e94b63bebd037bc3baa4 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 15:58:01 -0700
+Subject: [PATCH 07/10] test: serialize SDK end-to-end packages that bind local
+ network ports
+
+---
+ tests/Makefile | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/tests/Makefile b/tests/Makefile
+index 95df468c7728b7c142adffb495e478d6f30d5091..285c4ff8a7fed3f5441ca382db360f36fa199a4c 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -4,8 +4,9 @@ test-integration:
+ test-integration-cov:
+ 	go test ./integration/... -timeout 30m -coverpkg=../... -coverprofile=integration-profile.out -covermode=atomic
+ 
++# Each E2E package starts a validator network and allocates local ports.
+ test-e2e:
+-	go test ./e2e/... -mod=readonly -timeout 30m -race -tags='e2e'
++	go test -p 1 ./e2e/... -mod=readonly -timeout 30m -race -tags='e2e'
+ 
+ test-e2e-cov:
+-	go test ./e2e/... -mod=readonly -timeout 30m -race -tags='e2e' -coverpkg=../... -coverprofile=e2e-profile.out -covermode=atomic
+\ No newline at end of file
++	go test -p 1 ./e2e/... -mod=readonly -timeout 30m -race -tags='e2e' -coverpkg=../... -coverprofile=e2e-profile.out -covermode=atomic
