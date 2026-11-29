@@ -1,0 +1,35 @@
+From 08ee06dc80fabb2cd5a58fee7166e635017c764e Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 14:57:30 -0700
+Subject: [PATCH 2/5] ci: cover Go 1.27 on the Kava 0.37 release line
+
+---
+ .github/workflows/tests.yml | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+index 66e21f02fe19efa8b59be7f729b23403b810608f..807e7924c7c49f71d0fcd442290dede087108c84 100644
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@ -13,11 +13,12 @@ jobs:
+     strategy:
+       fail-fast: false
+       matrix:
++        go: ["1.22", "1.27.4"]
+         part: ["00", "01", "02", "03", "04", "05"]
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: ${{ matrix.go }}
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+@@ -27,6 +28,7 @@ jobs:
+             go.mod
+             go.sum
+             Makefile
++            .github/workflows/tests.yml
+       - name: Run Go Tests
+         run: |
+           make test-group-${{ matrix.part }} NUM_SPLIT=6

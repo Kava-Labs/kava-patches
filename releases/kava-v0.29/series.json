@@ -1,0 +1,52 @@
+{
+  "cometbft": {
+    "upstream": "https://github.com/cometbft/cometbft.git",
+    "upstream_tag": "v0.37.18",
+    "base": "019babe0f467a7bd665cd6da95d70dd8e372846c",
+    "fork": "https://github.com/Kava-Labs/cometbft.git",
+    "deployed": "v0.37.18-kava.1",
+    "release_branch": "kava-v0.37.18-release-2-x",
+    "planned_tag": "v0.37.18-kava.2",
+    "review_commit": "62fdc1c466d302cc6954f25ec898f31e635e11f6",
+    "tree": "f12ecadb8d708ed9d2f1a4729a4a6989f98ddf77",
+    "checkpoints": {
+      "1": "adcc1be082079e98f8a0e38ff3f176529c7be5dc"
+    }
+  },
+  "iavl": {
+    "upstream": "https://github.com/cosmos/iavl.git",
+    "upstream_tag": "v1.2.9",
+    "base": "b89e4b813760e872583f7b59e133188bdf99b4d8",
+    "fork": "https://github.com/Kava-Labs/iavl.git",
+    "deployed": "v1.2.0-kava.2",
+    "release_branch": "release/v1.2.9-kava-v0.29-x",
+    "planned_tag": "v1.2.9-kava.1",
+    "review_commit": "50291d68ddd51a097b38213caf3522413614e450",
+    "tree": "75ca73539faffd05a6d94bc26c9ca9d44141b5b4"
+  },
+  "cosmos-sdk": {
+    "upstream": "https://github.com/cosmos/cosmos-sdk.git",
+    "upstream_tag": "v0.47.17",
+    "base": "0c4872928a65b7f301b39ee85e794d4bc869f635",
+    "fork": "https://github.com/Kava-Labs/cosmos-sdk.git",
+    "deployed": "v0.47.15-iavl-v1-kava.1",
+    "release_branch": "kava-v0.47.17-iavl-v1-release-x",
+    "planned_tag": "v0.47.17-iavl-v1-kava.1",
+    "review_commit": "6dcbe00c1c728ba477700d3682e14c09726f0988",
+    "tree": "02270802c104862f516dc79b11c55d609a47378b"
+  },
+  "ethermint": {
+    "upstream": "https://github.com/evmos/ethermint.git",
+    "upstream_tag": "v0.21.0",
+    "base": "768e30798e054114f5f9d3795022761a2dee9221",
+    "fork": "https://github.com/Kava-Labs/ethermint.git",
+    "deployed": "v0.21.0-kava-v27.0",
+    "release_branch": "kava/release/v0.29.0",
+    "planned_tag": "v0.21.0-kava-v29.0",
+    "review_commit": "79f31b0fafda51afb887a49c8e25166ffd1412f7",
+    "tree": "41f31b0d149924f738ca82d7915ce669248f753d",
+    "checkpoints": {
+      "17": "3e75fec09cc458ce38ad667e2fa123f83deff980"
+    }
+  }
+}

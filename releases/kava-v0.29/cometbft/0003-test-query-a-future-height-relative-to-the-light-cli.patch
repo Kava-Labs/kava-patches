@@ -1,0 +1,32 @@
+From 1267c4d71cdaa4ac1404e4d3f51f457828698257 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 15:10:17 -0700
+Subject: [PATCH 3/5] test: query a future height relative to the light client
+ head
+
+---
+ light/provider/http/http_test.go | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/light/provider/http/http_test.go b/light/provider/http/http_test.go
+index fe57585399ffeb59fc49f45778394007663709fe..44b03474e135c3461fdbf6f270dea47e081f76bc 100644
+--- a/light/provider/http/http_test.go
++++ b/light/provider/http/http_test.go
+@@ -60,7 +60,7 @@ func TestProvider(t *testing.T) {
+ 	lb, err := p.LightBlock(context.Background(), 0)
+ 	require.NoError(t, err)
+ 	require.NotNil(t, lb)
+-	assert.True(t, lb.Height < 1000)
++	assert.GreaterOrEqual(t, lb.Height, int64(10))
+ 
+ 	// let's check this is valid somehow
+ 	assert.Nil(t, lb.ValidateBasic(chainID))
+@@ -72,7 +72,7 @@ func TestProvider(t *testing.T) {
+ 	assert.Equal(t, lower, lb.Height)
+ 
+ 	// fetching missing heights (both future and pruned) should return appropriate errors
+-	lb, err = p.LightBlock(context.Background(), 1000)
++	lb, err = p.LightBlock(context.Background(), lower+10000)
+ 	require.Error(t, err)
+ 	require.Nil(t, lb)
+ 	assert.Equal(t, provider.ErrHeightTooHigh, err)

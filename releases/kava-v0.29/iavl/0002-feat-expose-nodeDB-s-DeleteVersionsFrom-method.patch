@@ -1,0 +1,78 @@
+From 3c87ad231d661b745d8b3469906aa22c59e63419 Mon Sep 17 00:00:00 2001
+From: Robert Pirtle <astropirtle@gmail.com>
+Date: Fri, 24 May 2024 10:30:07 -0700
+Subject: [PATCH 2/7] feat: expose nodeDB's DeleteVersionsFrom method
+
+---
+ mutable_tree.go      | 10 ++++++++++
+ mutable_tree_test.go | 29 ++++++++++++++++++++++++++++-
+ 2 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/mutable_tree.go b/mutable_tree.go
+index 98217c5bacc4d1c128d7fbb1b71cde029adac9ce..6f3120ddf8f30c7222f3298f983ce8e17a8fbde6 100644
+--- a/mutable_tree.go
++++ b/mutable_tree.go
+@@ -882,6 +882,16 @@ func (tree *MutableTree) DeleteVersionsTo(toVersion int64) error {
+ 	return tree.ndb.Commit()
+ }
+ 
++// DeleteVersionsFrom removes from the given version upwards from the MutableTree.
++// It will not block the SaveVersion() call, instead it will be queued and executed deferred.
++func (tree *MutableTree) DeleteVersionsFrom(fromVersion int64) error {
++	if err := tree.ndb.DeleteVersionsFrom(fromVersion); err != nil {
++		return err
++	}
++
++	return tree.ndb.Commit()
++}
++
+ // Rotate right and return the new node and orphan.
+ func (tree *MutableTree) rotateRight(node *Node) (*Node, error) {
+ 	var err error
+diff --git a/mutable_tree_test.go b/mutable_tree_test.go
+index 74b27042276ad3b3b9e08453f728417e6fd5a9d9..b24fab08136b4640934751c95877c72cfa83c153 100644
+--- a/mutable_tree_test.go
++++ b/mutable_tree_test.go
+@@ -111,7 +111,7 @@ func TestNewIteratorConcurrency(t *testing.T) {
+ 	}
+ }
+ 
+-func TestDelete(t *testing.T) {
++func TestDeleteVersionsTo(t *testing.T) {
+ 	tree := setupMutableTree(false)
+ 
+ 	_, err := tree.set([]byte("k1"), []byte("Fred"))
+@@ -132,6 +132,33 @@ func TestDelete(t *testing.T) {
+ 	require.Equal(t, 0, bytes.Compare([]byte("Fred"), proof.GetExist().Value))
+ }
+ 
++func TestDeleteVersionsFrom(t *testing.T) {
++	tree := setupMutableTree(false)
++
++	_, err := tree.set([]byte("k1"), []byte("Wilma"))
++	require.NoError(t, err)
++	_, version, err := tree.SaveVersion()
++	require.NoError(t, err)
++	_, _, err = tree.SaveVersion()
++	require.NoError(t, err)
++	_, _, err = tree.SaveVersion()
++	require.NoError(t, err)
++
++	require.NoError(t, tree.DeleteVersionsFrom(version+1))
++
++	proof, err := tree.GetVersionedProof([]byte("k1"), version)
++	require.Nil(t, err)
++	require.Equal(t, 0, bytes.Compare([]byte("Wilma"), proof.GetExist().Value))
++
++	proof, err = tree.GetVersionedProof([]byte("k1"), version+1)
++	require.EqualError(t, err, ErrVersionDoesNotExist.Error())
++	require.Nil(t, proof)
++
++	proof, err = tree.GetVersionedProof([]byte("k1"), version+2)
++	require.EqualError(t, err, ErrVersionDoesNotExist.Error())
++	require.Nil(t, proof)
++}
++
+ func TestGetRemove(t *testing.T) {
+ 	require := require.New(t)
+ 	tree := setupMutableTree(false)

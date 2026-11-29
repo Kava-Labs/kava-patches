@@ -1,0 +1,211 @@
+From 53eabec246dc005a408579552a4b41b22a7e8119 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Mon, 1 May 2023 14:37:35 -0700
+Subject: [PATCH 04/19] Use an indepent parameter subspace in migration (#20)
+
+* update the v3 store migration to use an independent subspace from the
+global set in order to not cause adverse affects when registerting the
+key table, and thus modifying behavior of the key table for all other
+parts of the application
+
+* remove now unused field
+---
+ app/app.go                        |  4 ++--
+ x/evm/keeper/keeper.go            |  4 ++++
+ x/evm/keeper/migrations.go        | 14 ++++++--------
+ x/evm/migrations/v3/store.go      | 22 +++++++++++++++-------
+ x/evm/migrations/v3/store_test.go | 10 ++++++----
+ x/evm/module.go                   |  5 ++---
+ 6 files changed, 35 insertions(+), 24 deletions(-)
+
+diff --git a/app/app.go b/app/app.go
+index 26036dea689c1f789e65b02487aab386ba5ff5cc..9b2ff62eb97a21e6d2d033a341b8ec80aefeee42 100644
+--- a/app/app.go
++++ b/app/app.go
+@@ -418,7 +418,7 @@ func NewEthermintApp(
+ 	// Set authority to x/gov module account to only expect the module account to update params
+ 	evmSs := app.GetSubspace(evmtypes.ModuleName)
+ 	app.EvmKeeper = evmkeeper.NewKeeper(
+-		appCodec, keys[evmtypes.StoreKey], tkeys[evmtypes.TransientKey], authtypes.NewModuleAddress(govtypes.ModuleName),
++		appCodec, cdc, keys[evmtypes.StoreKey], tkeys[evmtypes.TransientKey], authtypes.NewModuleAddress(govtypes.ModuleName),
+ 		app.AccountKeeper, app.BankKeeper, app.StakingKeeper, app.FeeMarketKeeper,
+ 		nil, geth.NewEVM, tracer, evmSs,
+ 	)
+@@ -507,7 +507,7 @@ func NewEthermintApp(
+ 		transferModule,
+ 		// Ethermint app modules
+ 		feemarket.NewAppModule(app.FeeMarketKeeper, feeMarketSs),
+-		evm.NewAppModule(app.EvmKeeper, app.AccountKeeper, evmSs),
++		evm.NewAppModule(app.EvmKeeper, app.AccountKeeper),
+ 	)
+ 
+ 	// During begin block slashing happens after distr.BeginBlocker so that
+diff --git a/x/evm/keeper/keeper.go b/x/evm/keeper/keeper.go
+index 2d3e90a1752c302ad7964929537c5999f2234d95..51e4e6486ab615d1e92297dba1babbc1a527b7a6 100644
+--- a/x/evm/keeper/keeper.go
++++ b/x/evm/keeper/keeper.go
+@@ -41,6 +41,8 @@ import (
+ type Keeper struct {
+ 	// Protobuf codec
+ 	cdc codec.BinaryCodec
++	// Amino Codec used for legacy parameters
++	legacyAmino *codec.LegacyAmino
+ 	// Store key required for the EVM Prefix KVStore. It is required by:
+ 	// - storing account's Storage State
+ 	// - storing account's Code
+@@ -83,6 +85,7 @@ type Keeper struct {
+ // NewKeeper generates new evm module keeper
+ func NewKeeper(
+ 	cdc codec.BinaryCodec,
++	legacyAmino *codec.LegacyAmino,
+ 	storeKey, transientKey storetypes.StoreKey,
+ 	authority sdk.AccAddress,
+ 	ak types.AccountKeeper,
+@@ -107,6 +110,7 @@ func NewKeeper(
+ 	// NOTE: we pass in the parameter space to the CommitStateDB in order to use custom denominations for the EVM operations
+ 	return &Keeper{
+ 		cdc:               cdc,
++		legacyAmino:       legacyAmino,
+ 		authority:         authority,
+ 		accountKeeper:     ak,
+ 		bankKeeper:        bankKeeper,
+diff --git a/x/evm/keeper/migrations.go b/x/evm/keeper/migrations.go
+index 41e8ee7006ec72225c0ebc92833b514d40b31e53..ebe6c7b882461f8ee370eb4fe3d0b0c848d633aa 100644
+--- a/x/evm/keeper/migrations.go
++++ b/x/evm/keeper/migrations.go
+@@ -18,20 +18,17 @@ package keeper
+ import (
+ 	sdk "github.com/cosmos/cosmos-sdk/types"
+ 	v3 "github.com/evmos/ethermint/x/evm/migrations/v3"
+-	"github.com/evmos/ethermint/x/evm/types"
+ )
+ 
+ // Migrator is a struct for handling in-place store migrations.
+ type Migrator struct {
+-	keeper         Keeper
+-	legacySubspace types.Subspace
++	keeper Keeper
+ }
+ 
+ // NewMigrator returns a new Migrator.
+-func NewMigrator(keeper Keeper, legacySubspace types.Subspace) Migrator {
++func NewMigrator(keeper Keeper) Migrator {
+ 	return Migrator{
+-		keeper:         keeper,
+-		legacySubspace: legacySubspace,
++		keeper: keeper,
+ 	}
+ }
+ 
+@@ -39,8 +36,9 @@ func NewMigrator(keeper Keeper, legacySubspace types.Subspace) Migrator {
+ func (m Migrator) Migrate2to3(ctx sdk.Context) error {
+ 	return v3.MigrateStore(
+ 		ctx,
+-		m.legacySubspace,
+-		m.keeper.storeKey,
+ 		m.keeper.cdc,
++		m.keeper.legacyAmino,
++		m.keeper.storeKey,
++		m.keeper.transientKey,
+ 	)
+ }
+diff --git a/x/evm/migrations/v3/store.go b/x/evm/migrations/v3/store.go
+index 910b593f57451db6b39d1a3e97678ceab202fc0b..2304ce278700107b317889dc804d7652d649a540 100644
+--- a/x/evm/migrations/v3/store.go
++++ b/x/evm/migrations/v3/store.go
+@@ -4,6 +4,7 @@ import (
+ 	"github.com/cosmos/cosmos-sdk/codec"
+ 	storetypes "github.com/cosmos/cosmos-sdk/store/types"
+ 	sdk "github.com/cosmos/cosmos-sdk/types"
++	paramtypes "github.com/cosmos/cosmos-sdk/x/params/types"
+ 	v2types "github.com/evmos/ethermint/x/evm/migrations/v2/types"
+ 	"github.com/evmos/ethermint/x/evm/types"
+ )
+@@ -12,16 +13,23 @@ import (
+ // versions v2 to v5. Kava consensus version diverges from upstream at v2.
+ func MigrateStore(
+ 	ctx sdk.Context,
+-	paramstore types.Subspace,
+-	storeKey storetypes.StoreKey,
+ 	cdc codec.BinaryCodec,
++	legacyAmino *codec.LegacyAmino,
++	storeKey storetypes.StoreKey,
++	transientKey storetypes.StoreKey,
+ ) error {
++	// create independent paramstore with key table that is
++	// not tied to global state
++	paramstore := paramtypes.NewSubspace(
++		cdc,
++		legacyAmino,
++		storeKey,
++		transientKey,
++		types.ModuleName,
++	).WithKeyTable(v2types.ParamKeyTable())
++
++	// load existing legacy parameters
+ 	var legacyParams v2types.V2Params
+-	if !paramstore.HasKeyTable() {
+-		ps := paramstore.WithKeyTable(v2types.ParamKeyTable())
+-		paramstore = ps
+-	}
+-
+ 	paramstore.GetParamSetIfExists(ctx, &legacyParams)
+ 
+ 	// -------------------------------------------------------------------------
+diff --git a/x/evm/migrations/v3/store_test.go b/x/evm/migrations/v3/store_test.go
+index 58bc91ca7a1ece89b71ee32d537ca0d7b37f6427..4a26d52f5ee299c70ae5d690c8088957211c78bb 100644
+--- a/x/evm/migrations/v3/store_test.go
++++ b/x/evm/migrations/v3/store_test.go
+@@ -38,9 +38,10 @@ func TestMigrate(t *testing.T) {
+ 
+ 	err := v3.MigrateStore(
+ 		ctx,
+-		paramstore,
+-		storeKey,
+ 		cdc,
++		encCfg.Amino,
++		storeKey,
++		tKey,
+ 	)
+ 	require.NoError(t, err)
+ 
+@@ -143,9 +144,10 @@ func TestMigrate_Mainnet(t *testing.T) {
+ 
+ 	err := v3.MigrateStore(
+ 		ctx,
+-		paramstore,
+-		storeKey,
+ 		cdc,
++		encCfg.Amino,
++		storeKey,
++		tKey,
+ 	)
+ 	require.NoError(t, err)
+ 
+diff --git a/x/evm/module.go b/x/evm/module.go
+index 37d24d5220dfa4d2d36a869a718e98beaa154b7b..967333f8b1cd50ad5dc7972aa1a2bf866b59aecb 100644
+--- a/x/evm/module.go
++++ b/x/evm/module.go
+@@ -119,12 +119,11 @@ type AppModule struct {
+ }
+ 
+ // NewAppModule creates a new AppModule object
+-func NewAppModule(k *keeper.Keeper, ak types.AccountKeeper, ss types.Subspace) AppModule {
++func NewAppModule(k *keeper.Keeper, ak types.AccountKeeper) AppModule {
+ 	return AppModule{
+ 		AppModuleBasic: AppModuleBasic{},
+ 		keeper:         k,
+ 		ak:             ak,
+-		legacySubspace: ss,
+ 	}
+ }
+ 
+@@ -144,7 +143,7 @@ func (am AppModule) RegisterServices(cfg module.Configurator) {
+ 	types.RegisterMsgServer(cfg.MsgServer(), am.keeper)
+ 	types.RegisterQueryServer(cfg.QueryServer(), am.keeper)
+ 
+-	m := keeper.NewMigrator(*am.keeper, am.legacySubspace)
++	m := keeper.NewMigrator(*am.keeper)
+ 
+ 	// This migration is a Kava specific migration that also includes the
+ 	// upstream migrations from 3 to 5.

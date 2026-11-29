@@ -1,0 +1,47 @@
+From c9bbf61cf6ed09fd0d012d52ce84b5f351d3441f Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 15:15:14 -0700
+Subject: [PATCH 4/5] test: read the proposal hash from the consensus event
+
+---
+ consensus/common_test.go | 3 ++-
+ consensus/state_test.go  | 5 +++--
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/consensus/common_test.go b/consensus/common_test.go
+index 02235cb2cf7b25a90c8350a26796406025b3bf0b..ea025c56bc666cbcfd9e6e930493557d20e0b24d 100644
+--- a/consensus/common_test.go
++++ b/consensus/common_test.go
+@@ -570,7 +570,7 @@ func ensureNewTimeout(timeoutCh <-chan cmtpubsub.Message, height int64, round in
+ 		"Timeout expired while waiting for NewTimeout event")
+ }
+ 
+-func ensureNewProposal(proposalCh <-chan cmtpubsub.Message, height int64, round int32) {
++func ensureNewProposal(proposalCh <-chan cmtpubsub.Message, height int64, round int32) types.BlockID {
+ 	select {
+ 	case <-time.After(ensureTimeout):
+ 		panic("Timeout expired while waiting for NewProposal event")
+@@ -586,6 +586,7 @@ func ensureNewProposal(proposalCh <-chan cmtpubsub.Message, height int64, round
+ 		if proposalEvent.Round != round {
+ 			panic(fmt.Sprintf("expected round %v, got %v", round, proposalEvent.Round))
+ 		}
++		return proposalEvent.BlockID
+ 	}
+ }
+ 
+diff --git a/consensus/state_test.go b/consensus/state_test.go
+index 5dd50ec153913e5676b818452c0b45bc9907bd57..4d69b0580f0c43a247ad36ce22ffa2cd89c78ca6 100644
+--- a/consensus/state_test.go
++++ b/consensus/state_test.go
+@@ -378,8 +378,9 @@ func TestStateFullRound1(t *testing.T) {
+ 
+ 	ensureNewRound(newRoundCh, height, round)
+ 
+-	ensureNewProposal(propCh, height, round)
+-	propBlockHash := cs.GetRoundState().ProposalBlock.Hash()
++	// Reading the consensus state here can deadlock while the publisher holds
++	// its state lock waiting for the unbuffered vote subscriber below.
++	propBlockHash := ensureNewProposal(propCh, height, round).Hash
+ 
+ 	ensurePrevote(voteCh, height, round) // wait for prevote
+ 	validatePrevote(t, cs, round, vss[0], propBlockHash)

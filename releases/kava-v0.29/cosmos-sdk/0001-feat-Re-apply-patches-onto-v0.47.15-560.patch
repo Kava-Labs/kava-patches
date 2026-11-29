@@ -1,0 +1,4147 @@
+From 25d685bcdf2473e35086bf2516158d20cd648359 Mon Sep 17 00:00:00 2001
+From: drklee3 <github@dlee.dev>
+Date: Wed, 22 Jan 2025 12:35:23 -0800
+Subject: [PATCH 1/8] feat: Re-apply patches onto v0.47.15 (#560)
+
+---
+ .github/workflows/build.yml                 |   4 +-
+ .github/workflows/codeql-analysis.yml       |   4 +-
+ .github/workflows/dependabot-update-all.yml |  38 --
+ .github/workflows/dependencies-review.yml   |   2 +-
+ .github/workflows/labeler.yml               |  17 -
+ .github/workflows/lint.yml                  |   8 +-
+ .github/workflows/project.yml               |  17 -
+ .github/workflows/release-cosmovisor.yml    |   4 +-
+ .github/workflows/release-rosetta.yml       |   4 +-
+ .github/workflows/release.yml               |   4 +-
+ .github/workflows/sims-045.yml              | 145 --------
+ .github/workflows/sims-046.yml              | 145 --------
+ .github/workflows/sims-047.yml              | 145 --------
+ .github/workflows/sims-nightly.yml          |  88 ++---
+ .github/workflows/sims.yml                  | 130 -------
+ .github/workflows/test.yml                  |  76 +---
+ .golangci.yml                               |   1 -
+ Makefile                                    |   6 +-
+ client/pruning/main.go                      |   4 +-
+ contrib/images/simd-dlv/Dockerfile          |   2 +-
+ contrib/images/simd-env/Dockerfile          |   2 +-
+ crypto/ledger/ledger_mock.go                |   2 +-
+ crypto/ledger/ledger_secp256k1.go           |  10 +-
+ go.mod                                      |  25 +-
+ go.sum                                      |  47 +--
+ server/config/config.go                     |   6 +-
+ server/config/config_test.go                |  10 +
+ server/rollback.go                          |  14 +
+ simapp/go.mod                               |  20 +-
+ simapp/go.sum                               |  37 +-
+ store/cache/cache_test.go                   |  28 +-
+ store/iavl/store.go                         |  51 ++-
+ store/iavl/store_test.go                    |  54 ++-
+ store/iavl/tree.go                          |  43 ++-
+ store/iavl/tree_test.go                     |  11 +-
+ store/prefix/store_test.go                  |   8 +-
+ store/pruning/export_test.go                |   3 -
+ store/pruning/manager.go                    | 214 ++++--------
+ store/pruning/manager_test.go               | 364 ++++----------------
+ store/rootmulti/store.go                    | 111 ++++--
+ store/rootmulti/store_test.go               |  38 +-
+ store/wrapper/ics23.go                      |  14 +
+ store/wrapper/tmdb.go                       | 100 ++++++
+ tests/go.mod                                |  20 +-
+ tests/go.sum                                |  37 +-
+ x/bank/keeper/keeper.go                     |  18 +
+ x/gov/keeper/keeper.go                      |   8 +
+ x/gov/keeper/tally.go                       | 116 +------
+ x/gov/keeper/tally_handler.go               | 144 ++++++++
+ x/gov/keeper/vote.go                        |   4 +-
+ x/gov/types/v1/tally_handler.go             |  10 +
+ 51 files changed, 859 insertions(+), 1554 deletions(-)
+ delete mode 100644 .github/workflows/dependabot-update-all.yml
+ delete mode 100644 .github/workflows/labeler.yml
+ delete mode 100644 .github/workflows/project.yml
+ delete mode 100644 .github/workflows/sims-045.yml
+ delete mode 100644 .github/workflows/sims-046.yml
+ delete mode 100644 .github/workflows/sims-047.yml
+ delete mode 100644 .github/workflows/sims.yml
+ create mode 100644 store/wrapper/ics23.go
+ create mode 100644 store/wrapper/tmdb.go
+ create mode 100644 x/gov/keeper/tally_handler.go
+ create mode 100644 x/gov/types/v1/tally_handler.go
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index e4f452bd06d4452596a811ea43e32cb9b3f691f6..fb54d33393f47307a753c34c2645a1cbe686f721 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -21,9 +21,9 @@ jobs:
+         go-arch: ["amd64", "arm", "arm64"]
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       - uses: technote-space/get-diff-action@v6.1.1
+         id: git_diff
+diff --git a/.github/workflows/codeql-analysis.yml b/.github/workflows/codeql-analysis.yml
+index 34f9bf8326337659d97bc63d562ab0c1d21a87ed..f2cb8ac0c973b20e0027265f31472682a34af994 100644
+--- a/.github/workflows/codeql-analysis.yml
++++ b/.github/workflows/codeql-analysis.yml
+@@ -23,9 +23,9 @@ jobs:
+     steps:
+       - name: Checkout repository
+         uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       # Initializes the CodeQL tools for scanning.
+       - name: Initialize CodeQL
+diff --git a/.github/workflows/dependabot-update-all.yml b/.github/workflows/dependabot-update-all.yml
+deleted file mode 100644
+index cc5589ab7e57003b2c84d1491969c3d49adb3701..0000000000000000000000000000000000000000
+--- a/.github/workflows/dependabot-update-all.yml
++++ /dev/null
+@@ -1,38 +0,0 @@
+-name: Dependabot Update All Go Modules
+-on: pull_request
+-
+-permissions:
+-  pull-requests: write
+-
+-jobs:
+-  update-all:
+-    runs-on: ubuntu-latest
+-    if: ${{ github.actor == 'dependabot[bot]' }}
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          repository: ${{ github.event.pull_request.head.repo.full_name }}
+-          ref: ${{ github.event.pull_request.head.ref }}
+-          # Secret to be added in the repo under Settings > Secrets > Dependabot
+-          token: ${{ secrets.PRBOT_PAT }}
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - name: Extract updated dependency
+-        id: deps
+-        run: |
+-          # Extract the dependency name from the PR title
+-          # Example: "build(deps): Bump github.com/cosmos/cosmos-sdk from 0.46.0 to 0.47.0"
+-          # Extracts "github.com/cosmos/cosmos-sdk" and "0.47.0"
+-          echo "::set-output name=name::$(echo "${{ github.event.pull_request.title }}" | cut -d ' ' -f 3)"
+-          echo "::set-output name=version::$(echo "${{ github.event.pull_request.title }}" | cut -d ' ' -f 7)"
+-      - name: Update all Go modules
+-        run: |
+-          ./scripts/go-update-dep-all.sh ${{ format('{0}@v{1}', steps.deps.outputs.name, steps.deps.outputs.version) }}
+-          ./scripts/go-mod-tidy-all.sh
+-      - name: Commit changes
+-        uses: EndBug/add-and-commit@v9
+-        with:
+-          default_author: github_actions
+-          message: "${{ github.event.pull_request.title }} for all modules"
+diff --git a/.github/workflows/dependencies-review.yml b/.github/workflows/dependencies-review.yml
+index 7503a9718030503db8158ab11837d6a0c7deb013..916f2ebf6a4c4b9ebb7cb66ef6206092c763a3fd 100644
+--- a/.github/workflows/dependencies-review.yml
++++ b/.github/workflows/dependencies-review.yml
+@@ -8,7 +8,7 @@ jobs:
+   dependency-review:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+           go-version: "1.21"
+           check-latest: true
+diff --git a/.github/workflows/labeler.yml b/.github/workflows/labeler.yml
+deleted file mode 100644
+index b02c112f11705dc6e41fc5925f922f17fff563d6..0000000000000000000000000000000000000000
+--- a/.github/workflows/labeler.yml
++++ /dev/null
+@@ -1,17 +0,0 @@
+-name: "Pull Request Labeler"
+-on:
+-  - pull_request_target
+-
+-permissions:
+-  contents: read
+-
+-jobs:
+-  labeler:
+-    permissions:
+-      contents: read # for actions/labeler to determine modified files
+-      pull-requests: write # for actions/labeler to add labels to PRs
+-    runs-on: ubuntu-latest
+-    steps:
+-      - uses: actions/labeler@v4 # v5 is broken, ref https://github.com/actions/labeler/issues/712. Do not bump.
+-        with:
+-          repo-token: "${{ secrets.GITHUB_TOKEN }}"
+diff --git a/.github/workflows/lint.yml b/.github/workflows/lint.yml
+index b4861d80abc65011f6956fa48e14564c06f8e6b9..a0b541b09cd3c362a3293e1cbd8f2341e4705603 100644
+--- a/.github/workflows/lint.yml
++++ b/.github/workflows/lint.yml
+@@ -14,13 +14,13 @@ jobs:
+     name: golangci-lint
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/setup-go@v3
++      - uses: actions/checkout@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+-      - uses: actions/checkout@v3
+       - name: golangci-lint
+-        uses: golangci/golangci-lint-action@v3
++        uses: golangci/golangci-lint-action@v6
+         with:
+           # Optional: version of golangci-lint to use in form of v1.2 or v1.2.3 or `latest` to use the latest version
+           version: v1.50.1
+diff --git a/.github/workflows/project.yml b/.github/workflows/project.yml
+deleted file mode 100644
+index 5978270a57aeddda81c195deede7d3cc48856191..0000000000000000000000000000000000000000
+--- a/.github/workflows/project.yml
++++ /dev/null
+@@ -1,17 +0,0 @@
+-name: Add PR to project
+-
+-on:
+-  pull_request:
+-    types:
+-      - opened
+-      - reopened
+-
+-jobs:
+-  add-to-project:
+-    name: Add pull request to project
+-    runs-on: ubuntu-latest
+-    steps:
+-      - uses: actions/add-to-project@v0.3.0
+-        with:
+-          project-url: https://github.com/orgs/cosmos/projects/26
+-          github-token: ${{ secrets.PERSONAL_TOKEN }}
+diff --git a/.github/workflows/release-cosmovisor.yml b/.github/workflows/release-cosmovisor.yml
+index 9b64aac56ba0fb4df064eb6131ac01190b91aae5..756567f9925ac0e7fef8d2af68947fd266ac0f17 100644
+--- a/.github/workflows/release-cosmovisor.yml
++++ b/.github/workflows/release-cosmovisor.yml
+@@ -14,9 +14,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       # get 'v*.*.*' part from 'cosmovisor/v*.*.*' and save to $GITHUB_ENV
+       - name: Set env
+diff --git a/.github/workflows/release-rosetta.yml b/.github/workflows/release-rosetta.yml
+index 577edbce7def68569df89b6f7e7f624bcb78f715..3da68e870bda0091e091c1247debada68eaec8a4 100644
+--- a/.github/workflows/release-rosetta.yml
++++ b/.github/workflows/release-rosetta.yml
+@@ -14,9 +14,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       # get 'v*.*.*' part from 'rosetta/v*.*.*' and save to $GITHUB_ENV
+       - name: Set env
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 6a129b61464253a9d6150dbec70e349ab45e2ec1..67abeb0b18ad4478aa504f5c64de866e27b98caa 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -18,9 +18,9 @@ jobs:
+     steps:
+       - uses: actions/checkout@v3
+       - name: Install Go
+-        uses: actions/setup-go@v3
++        uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       - name: Unshallow
+         run: git fetch --prune --unshallow
+diff --git a/.github/workflows/sims-045.yml b/.github/workflows/sims-045.yml
+deleted file mode 100644
+index 2c768e2727204b033fa982ed2c7725906f280c31..0000000000000000000000000000000000000000
+--- a/.github/workflows/sims-045.yml
++++ /dev/null
+@@ -1,145 +0,0 @@
+-name: Sims release/0.45.x
+-# Sims workflow runs multiple types of simulations (nondeterminism, import-export, after-import, multi-seed-short)
+-# This workflow will run on all Pull Requests, if a .go, .mod or .sum file have been changed
+-on:
+-  schedule:
+-    - cron: "0 0,12 * * *"
+-  release:
+-    types: [published]
+-
+-concurrency:
+-  group: ci-${{ github.ref }}-sims-045
+-  cancel-in-progress: true
+-
+-jobs:
+-  build:
+-    runs-on: ubuntu-latest
+-    if: "!contains(github.event.head_commit.message, 'skip-sims')"
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.45.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - run: make build
+-
+-  install-runsim:
+-    permissions:
+-      contents: none
+-    runs-on: ubuntu-latest
+-    needs: build
+-    steps:
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - name: Install runsim
+-        run: go install github.com/cosmos/tools/cmd/runsim@v1.0.0
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-
+-  test-sim-import-export:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.45.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-import-export
+-        run: |
+-          make test-sim-import-export
+-
+-  test-sim-after-import:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.45.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-after-import
+-        run: |
+-          make test-sim-after-import
+-
+-  test-sim-multi-seed-short:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    timeout-minutes: 60
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.45.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-multi-seed-short
+-        run: |
+-          make test-sim-multi-seed-short
+-
+-  sims-notify-success:
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ success() }}
+-    steps:
+-      - uses: actions/checkout@v3
+-      - name: Get previous workflow status
+-        uses: ./.github/actions/last-workflow-status
+-        id: last_status
+-        with:
+-          github_token: ${{ secrets.GITHUB_TOKEN }}
+-
+-      - name: Notify Slack on success
+-        if: ${{ steps.last_status.outputs.last_status == 'failure' }}
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests release/0.45.x
+-          SLACK_ICON_EMOJI: ":white_check_mark:"
+-          SLACK_COLOR: good
+-          SLACK_MESSAGE: 0.45.x Sims are passing
+-          SLACK_FOOTER: ""
+-
+-  sims-notify-failure:
+-    permissions:
+-      contents: none
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ failure() }}
+-    steps:
+-      - name: Notify Slack on failure
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests release/0.45.x
+-          SLACK_ICON_EMOJI: ":skull:"
+-          SLACK_COLOR: danger
+-          SLACK_MESSAGE: 0.45.x Sims are failing
+-          SLACK_FOOTER: ""
+diff --git a/.github/workflows/sims-046.yml b/.github/workflows/sims-046.yml
+deleted file mode 100644
+index 293872992c823f08a1eaecd8a27387f83eb6cac1..0000000000000000000000000000000000000000
+--- a/.github/workflows/sims-046.yml
++++ /dev/null
+@@ -1,145 +0,0 @@
+-name: Sims release/0.46.x
+-# Sims workflow runs multiple types of simulations (nondeterminism, import-export, after-import, multi-seed-short)
+-# This workflow will run on all Pull Requests, if a .go, .mod or .sum file have been changed
+-on:
+-  schedule:
+-    - cron: "0 0,12 * * *"
+-  release:
+-    types: [published]
+-
+-concurrency:
+-  group: ci-${{ github.ref }}-sims-046
+-  cancel-in-progress: true
+-
+-jobs:
+-  build:
+-    runs-on: ubuntu-latest
+-    if: "!contains(github.event.head_commit.message, 'skip-sims')"
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.46.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - run: make build
+-
+-  install-runsim:
+-    permissions:
+-      contents: none
+-    runs-on: ubuntu-latest
+-    needs: build
+-    steps:
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - name: Install runsim
+-        run: go install github.com/cosmos/tools/cmd/runsim@v1.0.0
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-
+-  test-sim-import-export:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    timeout-minutes: 60
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.46.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-import-export
+-        run: |
+-          make test-sim-import-export
+-
+-  test-sim-after-import:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.46.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-after-import
+-        run: |
+-          make test-sim-after-import
+-
+-  test-sim-multi-seed-short:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.46.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-multi-seed-short
+-        run: |
+-          make test-sim-multi-seed-short
+-
+-  sims-notify-success:
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ success() }}
+-    steps:
+-      - uses: actions/checkout@v3
+-      - name: Get previous workflow status
+-        uses: ./.github/actions/last-workflow-status
+-        id: last_status
+-        with:
+-          github_token: ${{ secrets.GITHUB_TOKEN }}
+-
+-      - name: Notify Slack on success
+-        if: ${{ steps.last_status.outputs.last_status == 'failure' }}
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests release/0.46.x
+-          SLACK_ICON_EMOJI: ":white_check_mark:"
+-          SLACK_COLOR: good
+-          SLACK_MESSAGE: 0.46.x Sims are passing
+-          SLACK_FOOTER: ""
+-
+-  sims-notify-failure:
+-    permissions:
+-      contents: none
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ failure() }}
+-    steps:
+-      - name: Notify Slack on failure
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests release/0.46.x
+-          SLACK_ICON_EMOJI: ":skull:"
+-          SLACK_COLOR: danger
+-          SLACK_MESSAGE: 0.46.x Sims are failing
+-          SLACK_FOOTER: ""
+diff --git a/.github/workflows/sims-047.yml b/.github/workflows/sims-047.yml
+deleted file mode 100644
+index 8219ff6edf24d382b6025d247d896a2889eea0cc..0000000000000000000000000000000000000000
+--- a/.github/workflows/sims-047.yml
++++ /dev/null
+@@ -1,145 +0,0 @@
+-name: Sims release/0.47.x
+-# Sims workflow runs multiple types of simulations (nondeterminism, import-export, after-import, multi-seed-short)
+-# This workflow will run on all Pull Requests, if a .go, .mod or .sum file have been changed
+-on:
+-  schedule:
+-    - cron: "0 0,12 * * *"
+-  release:
+-    types: [published]
+-
+-concurrency:
+-  group: ci-${{ github.ref }}-sims-047
+-  cancel-in-progress: true
+-
+-jobs:
+-  build:
+-    runs-on: ubuntu-latest
+-    if: "!contains(github.event.head_commit.message, 'skip-sims')"
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.47.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - run: make build
+-
+-  install-runsim:
+-    permissions:
+-      contents: none
+-    runs-on: ubuntu-latest
+-    needs: build
+-    steps:
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - name: Install runsim
+-        run: go install github.com/cosmos/tools/cmd/runsim@v1.0.0
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-
+-  test-sim-import-export:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    timeout-minutes: 60
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.47.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-import-export
+-        run: |
+-          make test-sim-import-export
+-
+-  test-sim-after-import:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.47.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-after-import
+-        run: |
+-          make test-sim-after-import
+-
+-  test-sim-multi-seed-short:
+-    runs-on: ubuntu-latest
+-    needs: [build, install-runsim]
+-    steps:
+-      - uses: actions/checkout@v3
+-        with:
+-          ref: "release/v0.47.x"
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-multi-seed-short
+-        run: |
+-          make test-sim-multi-seed-short
+-
+-  sims-notify-success:
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ success() }}
+-    steps:
+-      - uses: actions/checkout@v3
+-      - name: Get previous workflow status
+-        uses: ./.github/actions/last-workflow-status
+-        id: last_status
+-        with:
+-          github_token: ${{ secrets.GITHUB_TOKEN }}
+-
+-      - name: Notify Slack on success
+-        if: ${{ steps.last_status.outputs.last_status == 'failure' }}
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests release/0.47.x
+-          SLACK_ICON_EMOJI: ":white_check_mark:"
+-          SLACK_COLOR: good
+-          SLACK_MESSAGE: 0.47.x Sims are passing
+-          SLACK_FOOTER: ""
+-
+-  sims-notify-failure:
+-    permissions:
+-      contents: none
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ failure() }}
+-    steps:
+-      - name: Notify Slack on failure
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests release/0.47.x
+-          SLACK_ICON_EMOJI: ":skull:"
+-          SLACK_COLOR: danger
+-          SLACK_MESSAGE: 0.47.x Sims are failing
+-          SLACK_FOOTER: ""
+diff --git a/.github/workflows/sims-nightly.yml b/.github/workflows/sims-nightly.yml
+index 804bf9147b06a07fb44e19952dabc251f562ff47..f024c59527f01ba2d923402fc9f523251f5b7a50 100644
+--- a/.github/workflows/sims-nightly.yml
++++ b/.github/workflows/sims-nightly.yml
+@@ -20,9 +20,9 @@ jobs:
+       contents: none
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version: "1.21"
+           check-latest: true
+       - name: Install runsim
+         run: go install github.com/cosmos/tools/cmd/runsim@v1.0.0
+@@ -35,9 +35,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       - uses: actions/cache@v3
+         with:
+@@ -47,45 +47,45 @@ jobs:
+         run: |
+           make test-sim-multi-seed-long
+ 
+-  sims-notify-success:
+-    needs: [test-sim-multi-seed-long]
+-    runs-on: ubuntu-latest
+-    if: ${{ success() }}
+-    steps:
+-      - name: Check out repository
+-        uses: actions/checkout@v3
+-      - name: Get previous workflow status
+-        uses: ./.github/actions/last-workflow-status
+-        id: last_status
+-        with:
+-          github_token: ${{ secrets.GITHUB_TOKEN }}
++  # sims-notify-success:
++  #   needs: [test-sim-multi-seed-long]
++  #   runs-on: ubuntu-latest
++  #   if: ${{ success() }}
++  #   steps:
++  #     - name: Check out repository
++  #       uses: actions/checkout@v3
++  #     - name: Get previous workflow status
++  #       uses: ./.github/actions/last-workflow-status
++  #       id: last_status
++  #       with:
++  #         github_token: ${{ secrets.GITHUB_TOKEN }}
+ 
+-      - name: Notify Slack on success
+-        if: ${{ steps.last_status.outputs.last_status == 'failure' }}
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests
+-          SLACK_ICON_EMOJI: ":white_check_mark:"
+-          SLACK_COLOR: good
+-          SLACK_MESSAGE: Sims Nightly (Long) are passing
+-          SLACK_FOOTER: ""
++  #     - name: Notify Slack on success
++  #       if: ${{ steps.last_status.outputs.last_status == 'failure' }}
++  #       uses: rtCamp/action-slack-notify@v2.2.0
++  #       env:
++  #         SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
++  #         SLACK_CHANNEL: cosmos-sdk-sims
++  #         SLACK_USERNAME: Sim Tests
++  #         SLACK_ICON_EMOJI: ":white_check_mark:"
++  #         SLACK_COLOR: good
++  #         SLACK_MESSAGE: Sims Nightly (Long) are passing
++  #         SLACK_FOOTER: ""
+ 
+-  sims-notify-failure:
+-    permissions:
+-      contents: none
+-    needs: [test-sim-multi-seed-long]
+-    runs-on: ubuntu-latest
+-    if: ${{ failure() }}
+-    steps:
+-      - name: Notify Slack on failure
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests
+-          SLACK_ICON_EMOJI: ":skull:"
+-          SLACK_COLOR: danger
+-          SLACK_MESSAGE: Sims Nightly (Long) are failing
+-          SLACK_FOOTER: ""
++  # sims-notify-failure:
++  #   permissions:
++  #     contents: none
++  #   needs: [test-sim-multi-seed-long]
++  #   runs-on: ubuntu-latest
++  #   if: ${{ failure() }}
++  #   steps:
++  #     - name: Notify Slack on failure
++  #       uses: rtCamp/action-slack-notify@v2.2.0
++  #       env:
++  #         SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
++  #         SLACK_CHANNEL: cosmos-sdk-sims
++  #         SLACK_USERNAME: Sim Tests
++  #         SLACK_ICON_EMOJI: ":skull:"
++  #         SLACK_COLOR: danger
++  #         SLACK_MESSAGE: Sims Nightly (Long) are failing
++  #         SLACK_FOOTER: ""
+diff --git a/.github/workflows/sims.yml b/.github/workflows/sims.yml
+deleted file mode 100644
+index 45ac6f0f609a2a849adfd48731b4674c75131855..0000000000000000000000000000000000000000
+--- a/.github/workflows/sims.yml
++++ /dev/null
+@@ -1,130 +0,0 @@
+-name: Sims
+-# Sims workflow runs multiple types of simulations (nondeterminism, import-export, after-import, multi-seed-short)
+-# This workflow will run on all Pull Requests, if a .go, .mod or .sum file have been changed
+-on:
+-  schedule:
+-    - cron: "0 */2 * * *"
+-  release:
+-    types: [published]
+-
+-concurrency:
+-  group: ci-${{ github.ref }}-sims
+-  cancel-in-progress: true
+-
+-jobs:
+-  build:
+-    permissions:
+-      contents: read # for actions/checkout to fetch code
+-    runs-on: ubuntu-latest
+-    if: "!contains(github.event.head_commit.message, 'skip-sims')"
+-    steps:
+-      - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - run: make build
+-      - name: Install runsim
+-        run: go install github.com/cosmos/tools/cmd/runsim@v1.0.0
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-
+-  test-sim-import-export:
+-    runs-on: ubuntu-latest
+-    needs: [build]
+-    timeout-minutes: 60
+-    steps:
+-      - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-import-export
+-        run: |
+-          make test-sim-import-export
+-
+-  test-sim-after-import:
+-    runs-on: ubuntu-latest
+-    needs: [build]
+-    steps:
+-      - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-after-import
+-        run: |
+-          make test-sim-after-import
+-
+-  test-sim-multi-seed-short:
+-    runs-on: ubuntu-latest
+-    needs: [build]
+-    timeout-minutes: 60
+-    steps:
+-      - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
+-        with:
+-          go-version: "1.19"
+-          check-latest: true
+-      - uses: actions/cache@v3
+-        with:
+-          path: ~/go/bin
+-          key: ${{ runner.os }}-go-runsim-binary
+-      - name: test-sim-multi-seed-short
+-        run: |
+-          make test-sim-multi-seed-short
+-
+-  sims-notify-success:
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ success() }}
+-    steps:
+-      - name: Check out repository
+-        uses: actions/checkout@v3
+-      - name: Get previous workflow status
+-        uses: ./.github/actions/last-workflow-status
+-        id: last_status
+-        with:
+-          github_token: ${{ secrets.GITHUB_TOKEN }}
+-
+-      - name: Notify Slack on success
+-        if: ${{ steps.last_status.outputs.last_status == 'failure' }}
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests
+-          SLACK_ICON_EMOJI: ":white_check_mark:"
+-          SLACK_COLOR: good
+-          SLACK_MESSAGE: Sims are passing
+-          SLACK_FOOTER: ""
+-
+-  sims-notify-failure:
+-    permissions:
+-      contents: none
+-    needs:
+-      [test-sim-multi-seed-short, test-sim-after-import, test-sim-import-export]
+-    runs-on: ubuntu-latest
+-    if: ${{ failure() }}
+-    steps:
+-      - name: Notify Slack on failure
+-        uses: rtCamp/action-slack-notify@v2.2.0
+-        env:
+-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+-          SLACK_CHANNEL: cosmos-sdk-sims
+-          SLACK_USERNAME: Sim Tests
+-          SLACK_ICON_EMOJI: ":skull:"
+-          SLACK_COLOR: danger
+-          SLACK_MESSAGE: Sims are failing
+-          SLACK_FOOTER: ""
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index 5cfb6a6d8c893978fda5b9e259637b282cf6d49c..c18083137e41dc4dec184a7d62f43c0d32f30885 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -3,7 +3,7 @@ on:
+   pull_request:
+   push:
+     branches:
+-      - release/v0.47.x
++      - kava-v0.*
+ 
+ permissions:
+   contents: read
+@@ -17,9 +17,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+       - name: Create a file with all core Cosmos SDK pkgs
+         run: go list ./... > pkgs.txt
+@@ -51,9 +51,9 @@ jobs:
+         part: ["00", "01", "02", "03"]
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+           cache: true
+           cache-dependency-path: go.sum
+@@ -83,9 +83,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+           cache: true
+           cache-dependency-path: go.sum
+@@ -114,9 +114,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+           cache: true
+           cache-dependency-path: go.sum
+@@ -141,60 +141,14 @@ jobs:
+           name: "${{ github.sha }}-e2e-coverage"
+           path: ./tests/e2e-profile.out
+ 
+-  repo-analysis:
+-    runs-on: ubuntu-latest
+-    needs: [tests, test-integration, test-e2e]
+-    steps:
+-      - uses: actions/checkout@v3
+-      - uses: technote-space/get-diff-action@v6.1.1
+-        id: git_diff
+-        with:
+-          PATTERNS: |
+-            **/*.go
+-            go.mod
+-            go.sum
+-            **/go.mod
+-            **/go.sum
+-      - uses: actions/download-artifact@v4
+-        if: env.GIT_DIFF
+-        with:
+-          name: "${{ github.sha }}-00-coverage"
+-      - uses: actions/download-artifact@v4
+-        if: env.GIT_DIFF
+-        with:
+-          name: "${{ github.sha }}-01-coverage"
+-      - uses: actions/download-artifact@v4
+-        if: env.GIT_DIFF
+-        with:
+-          name: "${{ github.sha }}-02-coverage"
+-      - uses: actions/download-artifact@v4
+-        if: env.GIT_DIFF
+-        with:
+-          name: "${{ github.sha }}-03-coverage"
+-      - uses: actions/download-artifact@v4
+-        if: env.GIT_DIFF
+-        with:
+-          name: "${{ github.sha }}-integration-coverage"
+-      - uses: actions/download-artifact@v4
+-        if: env.GIT_DIFF
+-        with:
+-          name: "${{ github.sha }}-e2e-coverage"
+-        continue-on-error: true
+-      - name: sonarcloud
+-        if: env.GIT_DIFF
+-        uses: SonarSource/sonarcloud-github-action@master
+-        env:
+-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+-
+   liveness-test:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+           cache: true
+           cache-dependency-path: go.sum
+@@ -222,9 +176,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+           cache: true
+           cache-dependency-path: go.sum
+@@ -248,9 +202,9 @@ jobs:
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/checkout@v3
+-      - uses: actions/setup-go@v3
++      - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.19"
++          go-version-file: "go.mod"
+           check-latest: true
+           cache: true
+           cache-dependency-path: simapp/go.sum
+diff --git a/.golangci.yml b/.golangci.yml
+index 4b16301cbcd4806bf3fb2ec33fb62b0454367cd1..c52cbb3bd30a1cfe9e14b9a85f521486be9a7164 100644
+--- a/.golangci.yml
++++ b/.golangci.yml
+@@ -8,7 +8,6 @@ run:
+ linters:
+   disable-all: true
+   enable:
+-    - depguard
+     - dogsled
+     - exportloopref
+     - goconst
+diff --git a/Makefile b/Makefile
+index d9313246778c6070c4e7f0d4aecfe2f2026d6454..39e1822703476cd309bdd6bf07f3140923da1be1 100644
+--- a/Makefile
++++ b/Makefile
+@@ -335,7 +335,7 @@ test-sim-profile:
+ 
+ test-rosetta:
+ 	docker build -t rosetta-ci:latest -f contrib/rosetta/rosetta-ci/Dockerfile .
+-	docker-compose -f contrib/rosetta/docker-compose.yaml up --abort-on-container-exit --exit-code-from test_rosetta --build
++	docker compose -f contrib/rosetta/docker compose.yaml up --abort-on-container-exit --exit-code-from test_rosetta --build
+ .PHONY: test-rosetta
+ 
+ benchmark:
+@@ -473,10 +473,10 @@ localnet-build-dlv:
+ localnet-build-nodes:
+ 	$(DOCKER) run --rm -v $(CURDIR)/.testnets:/data cosmossdk/simd \
+ 			  testnet init-files --v 4 -o /data --starting-ip-address 192.168.10.2 --keyring-backend=test
+-	docker-compose up -d
++	$(DOCKER) compose up -d
+ 
+ localnet-stop:
+-	docker-compose down
++	$(DOCKER) compose down
+ 
+ # localnet-start will run a 4-node testnet locally. The nodes are
+ # based off the docker images in: ./contrib/images/simd-env
+diff --git a/client/pruning/main.go b/client/pruning/main.go
+index 247cd2c360c9c6de4ca19d082b800070106a64ba..1359a4c1086a613e6c375573e2f42f9c0f20388a 100644
+--- a/client/pruning/main.go
++++ b/client/pruning/main.go
+@@ -106,7 +106,7 @@ Supported app-db-backend types include 'goleveldb', 'rocksdb', 'pebbledb'.`,
+ 			}
+ 			cmd.Printf("pruning heights start from %v, end at %v\n", pruningHeights[0], pruningHeights[len(pruningHeights)-1])
+ 
+-			if err = rootMultiStore.PruneStores(false, pruningHeights); err != nil {
++			if err = rootMultiStore.PruneStores(pruningHeights[len(pruningHeights)-1]); err != nil {
+ 				return err
+ 			}
+ 
+@@ -119,7 +119,7 @@ Supported app-db-backend types include 'goleveldb', 'rocksdb', 'pebbledb'.`,
+ 	cmd.Flags().String(FlagAppDBBackend, "", "The type of database for application and snapshots databases")
+ 	cmd.Flags().Uint64(server.FlagPruningKeepRecent, 0, "Number of recent heights to keep on disk (ignored if pruning is not 'custom')")
+ 	cmd.Flags().Uint64(server.FlagPruningInterval, 10,
+-		`Height interval at which pruned heights are removed from disk (ignored if pruning is not 'custom'), 
++		`Height interval at which pruned heights are removed from disk (ignored if pruning is not 'custom'),
+ 		this is not used by this command but kept for compatibility with the complete pruning options`)
+ 
+ 	return cmd
+diff --git a/contrib/images/simd-dlv/Dockerfile b/contrib/images/simd-dlv/Dockerfile
+index ed0c1c672d4b768a6a041abef9a583ab7c3235ee..b3a67673c64a6f20d7a069098052b5e9e10f319a 100644
+--- a/contrib/images/simd-dlv/Dockerfile
++++ b/contrib/images/simd-dlv/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.19-alpine AS build
++FROM golang:1.20-alpine AS build
+ 
+ RUN apk add build-base git linux-headers libc-dev
+ RUN go install github.com/go-delve/delve/cmd/dlv@latest
+diff --git a/contrib/images/simd-env/Dockerfile b/contrib/images/simd-env/Dockerfile
+index d0263925f583dd5e447f3710ec35d44b365e9048..29e18f9efe6337a2b5cad1c2443b5549ddf6faf2 100644
+--- a/contrib/images/simd-env/Dockerfile
++++ b/contrib/images/simd-env/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.19-alpine AS build
++FROM golang:1.20-alpine AS build
+ 
+ RUN apk add build-base git linux-headers
+ 
+diff --git a/crypto/ledger/ledger_mock.go b/crypto/ledger/ledger_mock.go
+index 791ef78b1621b52fdb63808d672bf52eb2f0cb6c..3333c37255cd5a34cc34aa425aba36851946ea6c 100644
+--- a/crypto/ledger/ledger_mock.go
++++ b/crypto/ledger/ledger_mock.go
+@@ -86,7 +86,7 @@ func (mock LedgerSECP256K1Mock) GetAddressPubKeySECP256K1(derivationPath []uint3
+ 	return pk, addr, err
+ }
+ 
+-func (mock LedgerSECP256K1Mock) SignSECP256K1(derivationPath []uint32, message []byte) ([]byte, error) {
++func (mock LedgerSECP256K1Mock) SignSECP256K1(derivationPath []uint32, message []byte, p2 byte) ([]byte, error) {
+ 	path := hd.NewParams(derivationPath[0], derivationPath[1], derivationPath[2], derivationPath[3] != 0, derivationPath[4])
+ 	seed, err := bip39.NewSeedWithErrorChecking(testdata.TestMnemonic, "")
+ 	if err != nil {
+diff --git a/crypto/ledger/ledger_secp256k1.go b/crypto/ledger/ledger_secp256k1.go
+index 2aa996df9d47f49dc77cd369ecaf315016886426..da3eb2c2ae019e2a35724a7b09c84474e10750c7 100644
+--- a/crypto/ledger/ledger_secp256k1.go
++++ b/crypto/ledger/ledger_secp256k1.go
+@@ -35,7 +35,10 @@ type (
+ 		// Returns a compressed pubkey and bech32 address (requires user confirmation)
+ 		GetAddressPubKeySECP256K1([]uint32, string) ([]byte, string, error)
+ 		// Signs a message (requires user confirmation)
+-		SignSECP256K1([]uint32, []byte) ([]byte, error)
++		// The last byte denotes the SIGN_MODE to be used by Ledger: 0 for
++		// LEGACY_AMINO_JSON, 1 for TEXTUAL. It corresponds to the P2 value
++		// in https://github.com/cosmos/ledger-cosmos/blob/main/docs/APDUSPEC.md
++		SignSECP256K1([]uint32, []byte, byte) ([]byte, error)
+ 	}
+ 
+ 	// Options hosts customization options to account for differences in Ledger
+@@ -275,7 +278,10 @@ func sign(device SECP256K1, pkl PrivKeyLedgerSecp256k1, msg []byte) ([]byte, err
+ 		return nil, err
+ 	}
+ 
+-	sig, err := device.SignSECP256K1(pkl.Path.DerivationPath(), msg)
++	// 0 for LEGACY_AMINO_JSON -- only supporting this for now to include path
++	// array size fix in cosmos-ledger-go v0.13.1
++	// Textual sign mode comes in cosmos v0.50.x
++	sig, err := device.SignSECP256K1(pkl.Path.DerivationPath(), msg, 0)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+diff --git a/go.mod b/go.mod
+index f96b19342c96d56362906a0a0e04c3de16d9267d..5e4864be43221ba9b0ee31fb636bf2becffe28d6 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,10 +1,10 @@
+-go 1.19
+-
+ module github.com/cosmos/cosmos-sdk
+ 
++go 1.20
++
+ require (
+ 	cosmossdk.io/api v0.3.1
+-	cosmossdk.io/core v0.5.1
++	cosmossdk.io/core v0.6.1
+ 	cosmossdk.io/depinject v1.0.0-alpha.4
+ 	cosmossdk.io/errors v1.0.1
+ 	cosmossdk.io/log v1.4.1
+@@ -18,16 +18,18 @@ require (
+ 	github.com/cockroachdb/apd/v2 v2.0.2
+ 	github.com/cockroachdb/errors v1.10.0
+ 	github.com/cometbft/cometbft v0.37.5
+-	github.com/cometbft/cometbft-db v0.7.0
++	github.com/cometbft/cometbft-db v0.9.1
+ 	github.com/confio/ics23/go v0.9.0
+ 	github.com/cosmos/btcutil v1.0.5
++	github.com/cosmos/cosmos-db v1.0.0
+ 	github.com/cosmos/cosmos-proto v1.0.0-beta.5
+ 	github.com/cosmos/cosmos-sdk/db v1.0.0-beta.1.0.20220726092710-f848e4300a8a
+ 	github.com/cosmos/go-bip39 v1.0.0
+ 	github.com/cosmos/gogogateway v1.2.0
+ 	github.com/cosmos/gogoproto v1.7.0
+-	github.com/cosmos/iavl v0.20.1
+-	github.com/cosmos/ledger-cosmos-go v0.12.4
++	github.com/cosmos/iavl v1.2.0
++	github.com/cosmos/ics23/go v0.10.0
++	github.com/cosmos/ledger-cosmos-go v0.13.1
+ 	github.com/golang/mock v1.6.0
+ 	github.com/golang/protobuf v1.5.4
+ 	github.com/google/gofuzz v1.2.0
+@@ -76,6 +78,7 @@ require (
+ 	filippo.io/edwards25519 v1.0.0 // indirect
+ 	github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4 // indirect
+ 	github.com/ChainSafe/go-schnorrkel v1.0.0 // indirect
++	github.com/DataDog/zstd v1.5.2 // indirect
+ 	github.com/aws/aws-sdk-go v1.44.203 // indirect
+ 	github.com/beorn7/perks v1.0.1 // indirect
+ 	github.com/bgentry/go-netrc v0.0.0-20140422174119-9fd32a8b3d3d // indirect
+@@ -84,6 +87,7 @@ require (
+ 	github.com/cespare/xxhash v1.1.0 // indirect
+ 	github.com/cespare/xxhash/v2 v2.2.0 // indirect
+ 	github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b // indirect
++	github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46 // indirect
+ 	github.com/cockroachdb/redact v1.1.5 // indirect
+ 	github.com/coinbase/rosetta-sdk-go/types v1.0.0 // indirect
+ 	github.com/cosmos/rosetta-sdk-go v0.10.0 // indirect
+@@ -97,6 +101,7 @@ require (
+ 	github.com/dgryski/go-farm v0.0.0-20200201041132-a6ae2369ad13 // indirect
+ 	github.com/dustin/go-humanize v1.0.1 // indirect
+ 	github.com/dvsekhvalnov/jose2go v1.6.0 // indirect
++	github.com/emicklei/dot v1.4.2 // indirect
+ 	github.com/felixge/httpsnoop v1.0.4 // indirect
+ 	github.com/fsnotify/fsnotify v1.7.0 // indirect
+ 	github.com/getsentry/sentry-go v0.23.0 // indirect
+@@ -135,6 +140,7 @@ require (
+ 	github.com/kr/text v0.2.0 // indirect
+ 	github.com/lib/pq v1.10.7 // indirect
+ 	github.com/libp2p/go-buffer-pool v0.1.0 // indirect
++	github.com/linxGnu/grocksdb v1.8.6 // indirect
+ 	github.com/mattn/go-colorable v0.1.13 // indirect
+ 	github.com/matttproud/golang_protobuf_extensions v1.0.4 // indirect
+ 	github.com/mimoo/StrobeGo v0.0.0-20210601165009-122bf33a46e0 // indirect
+@@ -144,7 +150,6 @@ require (
+ 	github.com/mitchellh/mapstructure v1.5.0 // indirect
+ 	github.com/mtibben/percent v0.2.1 // indirect
+ 	github.com/nxadm/tail v1.4.8 // indirect
+-	github.com/onsi/gomega v1.20.0 // indirect
+ 	github.com/pelletier/go-toml/v2 v2.1.0 // indirect
+ 	github.com/petermattis/goid v0.0.0-20230317030725-371a4b8eda08 // indirect
+ 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
+@@ -160,11 +165,10 @@ require (
+ 	github.com/spf13/afero v1.11.0 // indirect
+ 	github.com/subosito/gotenv v1.6.0 // indirect
+ 	github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d // indirect
+-	github.com/tecbot/gorocksdb v0.0.0-20191217155057-f0fad39f321c // indirect
+ 	github.com/ulikunitz/xz v0.5.11 // indirect
+ 	github.com/zondax/hid v0.9.2 // indirect
+ 	github.com/zondax/ledger-go v0.14.3 // indirect
+-	go.etcd.io/bbolt v1.3.7 // indirect
++	go.etcd.io/bbolt v1.3.8 // indirect
+ 	go.opencensus.io v0.24.0 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.46.1 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.46.1 // indirect
+@@ -191,6 +195,9 @@ require (
+ replace (
+ 	// use cosmos fork of keyring
+ 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
++	// Use cometbft fork of tendermint
++	github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.4-kava.1
++	github.com/cosmos/iavl => github.com/kava-labs/iavl v1.2.0-kava.2
+ 	// dgrijalva/jwt-go is deprecated and doesn't receive security updates.
+ 	// TODO: remove it: https://github.com/cosmos/cosmos-sdk/issues/13134
+ 	github.com/dgrijalva/jwt-go => github.com/golang-jwt/jwt/v4 v4.4.2
+diff --git a/go.sum b/go.sum
+index eb528c969faa8654c26a4f3cea14432b518232fe..dbd81c385e0b6e810281806ec407557eff79b3d9 100644
+--- a/go.sum
++++ b/go.sum
+@@ -186,8 +186,8 @@ cloud.google.com/go/workflows v1.6.0/go.mod h1:6t9F5h/unJz41YqfBmqSASJSXccBLtD1V
+ cloud.google.com/go/workflows v1.7.0/go.mod h1:JhSrZuVZWuiDfKEFxU0/F1PQjmpnpcoISEXH2bcHC3M=
+ cosmossdk.io/api v0.3.1 h1:NNiOclKRR0AOlO4KIqeaG6PS6kswOMhHD0ir0SscNXE=
+ cosmossdk.io/api v0.3.1/go.mod h1:DfHfMkiNA2Uhy8fj0JJlOCYOBp4eWUUJ1te5zBGNyIw=
+-cosmossdk.io/core v0.5.1 h1:vQVtFrIYOQJDV3f7rw4pjjVqc1id4+mE0L9hHP66pyI=
+-cosmossdk.io/core v0.5.1/go.mod h1:KZtwHCLjcFuo0nmDc24Xy6CRNEL9Vl/MeimQ2aC7NLE=
++cosmossdk.io/core v0.6.1 h1:OBy7TI2W+/gyn2z40vVvruK3di+cAluinA6cybFbE7s=
++cosmossdk.io/core v0.6.1/go.mod h1:g3MMBCBXtxbDWBURDVnJE7XML4BG5qENhs0gzkcpuFA=
+ cosmossdk.io/depinject v1.0.0-alpha.4 h1:PLNp8ZYAMPTUKyG9IK2hsbciDWqna2z1Wsl98okJopc=
+ cosmossdk.io/depinject v1.0.0-alpha.4/go.mod h1:HeDk7IkR5ckZ3lMGs/o91AVUc7E596vMaOmslGFM3yU=
+ cosmossdk.io/errors v1.0.1 h1:bzu+Kcr0kS/1DuPBtUFdWjzLqyUuCiyHjyJB6srBV/0=
+@@ -209,8 +209,10 @@ github.com/BurntSushi/xgb v0.0.0-20160522181843-27f122750802/go.mod h1:IVnqGOEym
+ github.com/ChainSafe/go-schnorrkel v1.0.0 h1:3aDA67lAykLaG1y3AOjs88dMxC88PgUuHRrLeDnvGIM=
+ github.com/ChainSafe/go-schnorrkel v1.0.0/go.mod h1:dpzHYVxLZcp8pjlV+O+UR8K0Hp/z7vcchBSbMBEhCw4=
+ github.com/DataDog/datadog-go v3.2.0+incompatible/go.mod h1:LButxg5PwREeZtORoXG3tL4fMGNddJ+vMq1mwgfaqoQ=
++github.com/DataDog/zstd v1.5.2 h1:vUG4lAyuPCXO0TLbXvPv7EB7cNK1QV/luu55UHLrrn8=
++github.com/DataDog/zstd v1.5.2/go.mod h1:g4AWEaM3yOg3HYfnJ3YIawPnVdXJh9QME85blwSAmyw=
+ github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go.mod h1:r7JcOSlj0wfOMncg0iLm8Leh48TZaKVeNIfJntJ2wa0=
+-github.com/Microsoft/go-winio v0.6.1 h1:9/kr64B9VUZrLm5YYwbGtUJnMgqWVOdUAXu6Migciow=
++github.com/Microsoft/go-winio v0.6.0 h1:slsWYD/zyx7lCXoZVlvQrj0hPTM1HI4+v1sIda2yDvg=
+ github.com/Nvveen/Gotty v0.0.0-20120604004816-cd527374f1e5 h1:TngWCqHvy9oXAN6lEVMRuU21PR1EtLVZJmdB18Gu3Rw=
+ github.com/OneOfOne/xxhash v1.2.2 h1:KMrpdQIwFcEqXDklaen+P1axHaj9BSKzvpUUfnHldSE=
+ github.com/OneOfOne/xxhash v1.2.2/go.mod h1:HSdplMjZKSmBqAxg5vPj2TmRDmfkzw+cTzAElWljhcU=
+@@ -301,19 +303,20 @@ github.com/cncf/xds/go v0.0.0-20231128003011-0fa0005c9caa h1:jQCWAUqqlij9Pgj2i/P
+ github.com/cockroachdb/apd/v2 v2.0.2 h1:weh8u7Cneje73dDh+2tEVLUvyBc89iwepWCD8b8034E=
+ github.com/cockroachdb/apd/v2 v2.0.2/go.mod h1:DDxRlzC2lo3/vSlmSoS7JkqbbrARPuFOGr0B9pvN3Gw=
+ github.com/cockroachdb/datadriven v0.0.0-20190809214429-80d97fb3cbaa/go.mod h1:zn76sxSg3SzpJ0PPJaLDCu+Bu0Lg3sKTORVIj19EIF8=
++github.com/cockroachdb/datadriven v1.0.2 h1:H9MtNqVoVhvd9nCBwOyDjUEdZCREqbIdCJD93PBm/jA=
+ github.com/cockroachdb/errors v1.10.0 h1:lfxS8zZz1+OjtV4MtNWgboi/W5tyLEB6VQZBXN+0VUU=
+ github.com/cockroachdb/errors v1.10.0/go.mod h1:lknhIsEVQ9Ss/qKDBQS/UqFSvPQjOwNq2qyKAxtHRqE=
+ github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b h1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=
+ github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b/go.mod h1:Vz9DsVWQQhf3vs21MhPMZpMGSht7O/2vFW2xusFUVOs=
++github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46 h1:yMaoO76pV9knZ6bzEwzPSHnPSCTnrJohwkIQirmii70=
++github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46/go.mod h1:9lRMC4XN3/BLPtIp6kAKwIaHu369NOf2rMucPzipz50=
+ github.com/cockroachdb/redact v1.1.5 h1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=
+ github.com/cockroachdb/redact v1.1.5/go.mod h1:BVNblN9mBWFyMyqK1k3AAiSxhvhfK2oOZZ2lK+dpvRg=
+ github.com/codahale/hdrhistogram v0.0.0-20161010025455-3a0bb77429bd/go.mod h1:sE/e/2PUdi/liOCUjSTXgM1o87ZssimdTWN964YiIeI=
+ github.com/coinbase/rosetta-sdk-go/types v1.0.0 h1:jpVIwLcPoOeCR6o1tU+Xv7r5bMONNbHU7MuEHboiFuA=
+ github.com/coinbase/rosetta-sdk-go/types v1.0.0/go.mod h1:eq7W2TMRH22GTW0N0beDnN931DW0/WOI1R2sdHNHG4c=
+-github.com/cometbft/cometbft v0.37.5 h1:/U/TlgMh4NdnXNo+YU9T2NMCWyhXNDF34Mx582jlvq0=
+-github.com/cometbft/cometbft v0.37.5/go.mod h1:QC+mU0lBhKn8r9qvmnq53Dmf3DWBt4VtkcKw2C81wxY=
+-github.com/cometbft/cometbft-db v0.7.0 h1:uBjbrBx4QzU0zOEnU8KxoDl18dMNgDh+zZRUE0ucsbo=
+-github.com/cometbft/cometbft-db v0.7.0/go.mod h1:yiKJIm2WKrt6x8Cyxtq9YTEcIMPcEe4XPxhgX59Fzf0=
++github.com/cometbft/cometbft-db v0.9.1 h1:MIhVX5ja5bXNHF8EYrThkG9F7r9kSfv8BX4LWaxWJ4M=
++github.com/cometbft/cometbft-db v0.9.1/go.mod h1:iliyWaoV0mRwBJoizElCwwRA9Tf7jZJOURcRZF9m60U=
+ github.com/confio/ics23/go v0.9.0 h1:cWs+wdbS2KRPZezoaaj+qBleXgUk5WOQFMP3CQFGTr4=
+ github.com/confio/ics23/go v0.9.0/go.mod h1:4LPZ2NYqnYIVRklaozjNR1FScgDJ2s5Xrp+e/mYVRak=
+ github.com/containerd/continuity v0.3.0 h1:nisirsYROK15TAMVukJOUyGJjz4BNQJBVsNvAXZJ/eg=
+@@ -325,6 +328,8 @@ github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSV
+ github.com/coreos/pkg v0.0.0-20160727233714-3ac0863d7acf/go.mod h1:E3G3o1h8I7cfcXa63jLwjI0eiQQMgzzUDFVpN/nH/eA=
+ github.com/cosmos/btcutil v1.0.5 h1:t+ZFcX77LpKtDBhjucvnOH8C2l2ioGsBNEQ3jef8xFk=
+ github.com/cosmos/btcutil v1.0.5/go.mod h1:IyB7iuqZMJlthe2tkIFL33xPyzbFYP0XVdS8P5lUPis=
++github.com/cosmos/cosmos-db v1.0.0 h1:EVcQZ+qYag7W6uorBKFPvX6gRjw6Uq2hIh4hCWjuQ0E=
++github.com/cosmos/cosmos-db v1.0.0/go.mod h1:iBvi1TtqaedwLdcrZVYRSSCb6eSy61NLj4UNmdIgs0U=
+ github.com/cosmos/cosmos-proto v1.0.0-beta.5 h1:eNcayDLpip+zVLRLYafhzLvQlSmyab+RC5W7ZfmxJLA=
+ github.com/cosmos/cosmos-proto v1.0.0-beta.5/go.mod h1:hQGLpiIUloJBMdQMMWb/4wRApmI9hjHH05nefC0Ojec=
+ github.com/cosmos/cosmos-sdk/db v1.0.0-beta.1.0.20220726092710-f848e4300a8a h1:2humuGPw3O5riJVFq/E2FRjF57UrO97W1qJcGVmK+6k=
+@@ -337,12 +342,12 @@ github.com/cosmos/gogogateway v1.2.0/go.mod h1:iQpLkGWxYcnCdz5iAdLcRBSw3h7NXeOkZ
+ github.com/cosmos/gogoproto v1.4.2/go.mod h1:cLxOsn1ljAHSV527CHOtaIP91kK6cCrZETRBrkzItWU=
+ github.com/cosmos/gogoproto v1.7.0 h1:79USr0oyXAbxg3rspGh/m4SWNyoz/GLaAh0QlCe2fro=
+ github.com/cosmos/gogoproto v1.7.0/go.mod h1:yWChEv5IUEYURQasfyBW5ffkMHR/90hiHgbNgrtp4j0=
+-github.com/cosmos/iavl v0.20.1 h1:rM1kqeG3/HBT85vsZdoSNsehciqUQPWrR4BYmqE2+zg=
+-github.com/cosmos/iavl v0.20.1/go.mod h1:WO7FyvaZJoH65+HFOsDir7xU9FWk2w9cHXNW1XHcl7A=
++github.com/cosmos/ics23/go v0.10.0 h1:iXqLLgp2Lp+EdpIuwXTYIQU+AiHj9mOC2X9ab++bZDM=
++github.com/cosmos/ics23/go v0.10.0/go.mod h1:ZfJSmng/TBNTBkFemHHHj5YY7VAU/MBU980F4VU1NG0=
+ github.com/cosmos/keyring v1.2.0 h1:8C1lBP9xhImmIabyXW4c3vFjjLiBdGCmfLUfeZlV1Yo=
+ github.com/cosmos/keyring v1.2.0/go.mod h1:fc+wB5KTk9wQ9sDx0kFXB3A0MaeGHM9AwRStKOQ5vOA=
+-github.com/cosmos/ledger-cosmos-go v0.12.4 h1:drvWt+GJP7Aiw550yeb3ON/zsrgW0jgh5saFCr7pDnw=
+-github.com/cosmos/ledger-cosmos-go v0.12.4/go.mod h1:fjfVWRf++Xkygt9wzCsjEBdjcf7wiiY35fv3ctT+k4M=
++github.com/cosmos/ledger-cosmos-go v0.13.1 h1:12ac9+GwBb9BjP7X5ygpFk09Itwzjzfmg6A2CWFjoVs=
++github.com/cosmos/ledger-cosmos-go v0.13.1/go.mod h1:5tv2RVJEd2+Y38TIQN4CRjJeQGyqOEiKJDfqhk5UjqE=
+ github.com/cosmos/rosetta-sdk-go v0.10.0 h1:E5RhTruuoA7KTIXUcMicL76cffyeoyvNybzUGSKFTcM=
+ github.com/cosmos/rosetta-sdk-go v0.10.0/go.mod h1:SImAZkb96YbwvoRkzSMQB6noNJXFgWl/ENIznEoYQI4=
+ github.com/cpuguy83/go-md2man v1.0.10/go.mod h1:SmD6nW6nTyfqj6ABTjUi3V3JVMnlJmwcJI5acqYI6dE=
+@@ -383,6 +388,8 @@ github.com/eapache/go-resiliency v1.1.0/go.mod h1:kFI+JgMyC7bLPUVY133qvEBtVayf5m
+ github.com/eapache/go-xerial-snappy v0.0.0-20180814174437-776d5712da21/go.mod h1:+020luEh2TKB4/GOp8oxxtq0Daoen/Cii55CzbTV6DU=
+ github.com/eapache/queue v1.1.0/go.mod h1:6eCeP0CKFpHLu8blIFXhExK/dRa7WDZfr6jVFPTqq+I=
+ github.com/edsrzf/mmap-go v1.0.0/go.mod h1:YO35OhQPt3KJa3ryjFM5Bs14WD66h8eGKpfaBNrHW5M=
++github.com/emicklei/dot v1.4.2 h1:UbK6gX4yvrpHKlxuUQicwoAis4zl8Dzwit9SnbBAXWw=
++github.com/emicklei/dot v1.4.2/go.mod h1:DeV7GvQtIw4h2u73RKBkkFdvVAz0D9fzeJrgPW6gy/s=
+ github.com/envoyproxy/go-control-plane v0.6.9/go.mod h1:SBwIajubJHhxtWwsL9s8ss4safvEdbitLhGGK48rN6g=
+ github.com/envoyproxy/go-control-plane v0.9.0/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
+ github.com/envoyproxy/go-control-plane v0.9.1-0.20191026205805-5f8ba28d4473/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
+@@ -395,9 +402,6 @@ github.com/envoyproxy/go-control-plane v0.9.10-0.20210907150352-cf90f659a021/go.
+ github.com/envoyproxy/go-control-plane v0.10.2-0.20220325020618-49ff273808a1/go.mod h1:KJwIaB5Mv44NWtYuAOFCVOjcI94vtpEz2JU/D2v6IjE=
+ github.com/envoyproxy/protoc-gen-validate v0.1.0/go.mod h1:iSmxcyjqTsJpI2R4NaDN7+kN2VEUnK/pcBlmesArF7c=
+ github.com/envoyproxy/protoc-gen-validate v1.0.4 h1:gVPz/FMfvh57HdSJQyvBtF00j8JU4zdyUgIUNhlgg0A=
+-github.com/facebookgo/ensure v0.0.0-20200202191622-63f1cf65ac4c h1:8ISkoahWXwZR41ois5lSJBSVw4D0OV19Ht/JSTzvSv0=
+-github.com/facebookgo/stack v0.0.0-20160209184415-751773369052 h1:JWuenKqqX8nojtoVVWjGfOF9635RETekkoH6Cc9SX0A=
+-github.com/facebookgo/subset v0.0.0-20200203212716-c811ad88dec4 h1:7HZCaLC5+BZpmbhCOZJ293Lz68O7PYrF2EzeiFMwCLk=
+ github.com/fatih/color v1.7.0/go.mod h1:Zm6kSWBoL9eyXnKyktHP6abPY2pDugNf5KwzbycvMj4=
+ github.com/felixge/httpsnoop v1.0.1/go.mod h1:m8KPJKqk1gH5J9DgRY2ASl2lWCfGKXixSwevea8zH2U=
+ github.com/felixge/httpsnoop v1.0.4 h1:NFTV2Zj1bL4mc9sqWACXbQFVBBg2W3GPvqp8/ESS2Wg=
+@@ -687,6 +691,10 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
++github.com/kava-labs/cometbft v0.37.4-kava.1 h1:QRuyBieWdUBpe4pcXgzu1SdMH2lkTaqXr/JPIeqdiHE=
++github.com/kava-labs/cometbft v0.37.4-kava.1/go.mod h1:Cmg5Hp4sNpapm7j+x0xRyt2g0juQfmB752ous+pA0G8=
++github.com/kava-labs/iavl v1.2.0-kava.2 h1:RfEqQ9u7fvhzXOfYxxqEnVNCTb3pYJiT7X86N6cgI0M=
++github.com/kava-labs/iavl v1.2.0-kava.2/go.mod h1:nNoeUFw64lfPvcj3yZ7W7BvmlTxu9ANGsJcUiPSOAdw=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+ github.com/kisielk/errcheck v1.2.0/go.mod h1:/BMXB+zMLi60iA8Vv6Ksmxu/1UDYcXs4uQLJ+jE2L00=
+ github.com/kisielk/errcheck v1.5.0/go.mod h1:pFxgyoBC7bSaBwPgfKdkLd5X25qrDl4LWUI2bnpBCr8=
+@@ -719,6 +727,8 @@ github.com/libp2p/go-buffer-pool v0.1.0 h1:oK4mSFcQz7cTQIfqbe4MIj9gLW+mnanjyFtc6
+ github.com/libp2p/go-buffer-pool v0.1.0/go.mod h1:N+vh8gMqimBzdKkSMVuydVDq+UV5QTWy5HSiZacSbPg=
+ github.com/lightstep/lightstep-tracer-common/golang/gogo v0.0.0-20190605223551-bc2310a04743/go.mod h1:qklhhLq1aX+mtWk9cPHPzaBjWImj5ULL6C7HFJtXQMM=
+ github.com/lightstep/lightstep-tracer-go v0.18.1/go.mod h1:jlF1pusYV4pidLvZ+XD0UBX0ZE6WURAspgAczcDHrL4=
++github.com/linxGnu/grocksdb v1.8.6 h1:O7I6SIGPrypf3f/gmrrLUBQDKfO8uOoYdWf4gLS06tc=
++github.com/linxGnu/grocksdb v1.8.6/go.mod h1:xZCIb5Muw+nhbDK4Y5UJuOrin5MceOuiXkVUR7vp4WY=
+ github.com/lyft/protoc-gen-validate v0.0.13/go.mod h1:XbGvPuh87YZc5TdIa2/I4pLk0QoUACkjt2znoq26NVQ=
+ github.com/magiconair/properties v1.8.0/go.mod h1:PppfXfuXeibc/6YijjN8zIbojt8czPbwD3XqdrwzmxQ=
+ github.com/magiconair/properties v1.8.7 h1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=
+@@ -794,8 +804,7 @@ github.com/onsi/ginkgo v1.16.4 h1:29JGrr5oVBm5ulCWet69zQkzWipVXIol6ygQUe/EzNc=
+ github.com/onsi/gomega v1.4.3/go.mod h1:ex+gbHU/CVuBBDIJjb2X0qEXbFg53c61hWP/1CpauHY=
+ github.com/onsi/gomega v1.7.1/go.mod h1:XdKZgCCFLUoM/7CFJVPcG8C1xQ1AJ0vpAezJrB7JYyY=
+ github.com/onsi/gomega v1.10.1/go.mod h1:iN09h71vgCQne3DLsj+A5owkum+a2tYe+TOCB1ybHNo=
+-github.com/onsi/gomega v1.20.0 h1:8W0cWlwFkflGPLltQvLRB7ZVD5HuP6ng320w2IS245Q=
+-github.com/onsi/gomega v1.20.0/go.mod h1:DtrZpjmvpn2mPm4YWQa0/ALMDj9v4YxLgojwPeREyVo=
++github.com/onsi/gomega v1.26.0 h1:03cDLK28U6hWvCAns6NeydX3zIm4SF3ci69ulidS32Q=
+ github.com/op/go-logging v0.0.0-20160315200505-970db520ece7/go.mod h1:HzydrMdWErDVzsI23lYNej1Htcns9BCg93Dk0bBINWk=
+ github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
+ github.com/opencontainers/image-spec v1.1.0-rc2 h1:2zx/Stx4Wc5pIPDvIxHXvXtQFW/7XWJGmnM7r3wg034=
+@@ -955,8 +964,6 @@ github.com/subosito/gotenv v1.6.0 h1:9NlTDc1FTs4qu0DDq7AEtTPNw6SVm7uBMsUCUjABIf8
+ github.com/subosito/gotenv v1.6.0/go.mod h1:Dk4QP5c2W3ibzajGcXpNraDfq2IrhjMIvMSWPKKo0FU=
+ github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7 h1:epCh84lMvA70Z7CTTCmYQn2CKbY8j86K7/FAIr141uY=
+ github.com/syndtr/goleveldb v1.0.1-0.20210819022825-2ae1ddf74ef7/go.mod h1:q4W45IWZaF22tdD+VEXcAWRA037jwmWEB5VWYORlTpc=
+-github.com/tecbot/gorocksdb v0.0.0-20191217155057-f0fad39f321c h1:g+WoO5jjkqGAzHWCjJB1zZfXPIAaDpzXIEJ0eS6B5Ok=
+-github.com/tecbot/gorocksdb v0.0.0-20191217155057-f0fad39f321c/go.mod h1:ahpPrc7HpcfEWDQRZEmnXMzHY03mLDYMCxeDzy46i+8=
+ github.com/tendermint/go-amino v0.16.0 h1:GyhmgQKvqF82e2oZeuMSp9JTN0N09emoSZlb2lyGa2E=
+ github.com/tendermint/go-amino v0.16.0/go.mod h1:TQU0M1i/ImAo+tYpZi73AU3V/dKeCoMC9Sphe2ZwGME=
+ github.com/tidwall/btree v1.6.0 h1:LDZfKfQIBHGHWSwckhXI0RPSXzlo+KYdjK7FWSqOzzg=
+@@ -986,8 +993,8 @@ github.com/zondax/hid v0.9.2/go.mod h1:l5wttcP0jwtdLjqjMMWFVEE7d1zO0jvSPA9OPZxWp
+ github.com/zondax/ledger-go v0.14.3 h1:wEpJt2CEcBJ428md/5MgSLsXLBos98sBOyxNmCjfUCw=
+ github.com/zondax/ledger-go v0.14.3/go.mod h1:IKKaoxupuB43g4NxeQmbLXv7T9AlQyie1UpHb342ycI=
+ go.etcd.io/bbolt v1.3.3/go.mod h1:IbVyRI1SCnLcuJnV2u8VeU0CEYM7e686BmAb1XKL+uU=
+-go.etcd.io/bbolt v1.3.7 h1:j+zJOnnEjF/kyHlDDgGnVL/AIqIJPq8UoB2GSNfkUfQ=
+-go.etcd.io/bbolt v1.3.7/go.mod h1:N9Mkw9X8x5fupy0IKsmuqVtoGDyxsaDlbk4Rd05IAQw=
++go.etcd.io/bbolt v1.3.8 h1:xs88BrvEv273UsB79e0hcVrlUWmS0a8upikMFhSyAtA=
++go.etcd.io/bbolt v1.3.8/go.mod h1:N9Mkw9X8x5fupy0IKsmuqVtoGDyxsaDlbk4Rd05IAQw=
+ go.etcd.io/etcd v0.0.0-20191023171146-3cf2f69b5738/go.mod h1:dnLIgRNXwCJa5e+c6mIZCrds/GIG4ncV9HhK5PX7jPg=
+ go.opencensus.io v0.20.1/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
+ go.opencensus.io v0.20.2/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
+diff --git a/server/config/config.go b/server/config/config.go
+index f4ac30a30dd93f5868d64d9a84a42e553bdff32b..3145e773b5ce2459784236631f75d46079a45927 100644
+--- a/server/config/config.go
++++ b/server/config/config.go
+@@ -3,6 +3,7 @@ package config
+ import (
+ 	"fmt"
+ 	"math"
++	"strings"
+ 
+ 	"github.com/spf13/viper"
+ 
+@@ -269,7 +270,10 @@ func (c *Config) GetMinGasPrices() sdk.DecCoins {
+ 		return sdk.DecCoins{}
+ 	}
+ 
+-	gasPrices, err := sdk.ParseDecCoins(c.MinGasPrices)
++	// replace `;` with `,` to support both `;` and `,` as separators in server config
++	minGasPrices := strings.ReplaceAll(c.MinGasPrices, ";", ",")
++
++	gasPrices, err := sdk.ParseDecCoins(minGasPrices)
+ 	if err != nil {
+ 		panic(fmt.Sprintf("invalid minimum gas prices: %v", err))
+ 	}
+diff --git a/server/config/config_test.go b/server/config/config_test.go
+index d4562374f7795b0e48542c44c843a04e8a7c02e7..841ad3519ee926268a4c32ab530e4fdb77bfd826 100644
+--- a/server/config/config_test.go
++++ b/server/config/config_test.go
+@@ -4,6 +4,7 @@ import (
+ 	"bytes"
+ 	"os"
+ 	"path/filepath"
++	"strings"
+ 	"testing"
+ 
+ 	"github.com/spf13/viper"
+@@ -31,6 +32,15 @@ func TestGetAndSetMinimumGas(t *testing.T) {
+ 	require.EqualValues(t, cfg.GetMinGasPrices(), input)
+ }
+ 
++func TestGetMinimumGasWithSemicolon(t *testing.T) {
++	cfg := DefaultConfig()
++	cfg.MinGasPrices = "0.001bar;5.00foo;0.01zoo"
++
++	exp, err := sdk.ParseDecCoins(strings.ReplaceAll(cfg.MinGasPrices, ";", ","))
++	require.NoError(t, err)
++	require.EqualValues(t, cfg.GetMinGasPrices(), exp)
++}
++
+ func TestIndexEventsMarshalling(t *testing.T) {
+ 	expectedIn := `index-events = ["key1", "key2", ]` + "\n"
+ 	cfg := DefaultConfig()
+diff --git a/server/rollback.go b/server/rollback.go
+index ae2a7e0a08ebe743847db62b4efb7b5571a214d3..a91e45b08d65a145563b81fc977c7d1a16af3648 100644
+--- a/server/rollback.go
++++ b/server/rollback.go
+@@ -8,11 +8,13 @@ import (
+ 
+ 	"github.com/cosmos/cosmos-sdk/client/flags"
+ 	"github.com/cosmos/cosmos-sdk/server/types"
++	"github.com/cosmos/cosmos-sdk/store/rootmulti"
+ )
+ 
+ // NewRollbackCmd creates a command to rollback tendermint and multistore state by one height.
+ func NewRollbackCmd(appCreator types.AppCreator, defaultNodeHome string) *cobra.Command {
+ 	var removeBlock bool
++	moduleKeysToDelete := make([]string, 0)
+ 
+ 	cmd := &cobra.Command{
+ 		Use:   "rollback",
+@@ -39,6 +41,17 @@ application.
+ 			if err != nil {
+ 				return fmt.Errorf("failed to rollback tendermint state: %w", err)
+ 			}
++
++			// for rolling back upgrades that add modules, we must first forcibly delete those.
++			// otherwise, the rollback will panic because no version of new modules will exist.
++			store := app.CommitMultiStore().(*rootmulti.Store)
++			for _, key := range moduleKeysToDelete {
++				fmt.Printf("deleting latest version of KVStore with key %s\n", key)
++				if err := store.DeleteLatestVersion(key); err != nil {
++					return err
++				}
++			}
++
+ 			// rollback the multistore
+ 
+ 			if err := app.CommitMultiStore().RollbackToVersion(height); err != nil {
+@@ -52,5 +65,6 @@ application.
+ 
+ 	cmd.Flags().String(flags.FlagHome, defaultNodeHome, "The application home directory")
+ 	cmd.Flags().BoolVar(&removeBlock, "hard", false, "remove last block as well as state")
++	cmd.Flags().StringSliceVar(&moduleKeysToDelete, "unsafe-remove-modules", []string{}, "force delete KV stores with the provided prefix. useful for rolling back an upgrade that adds a module")
+ 	return cmd
+ }
+diff --git a/simapp/go.mod b/simapp/go.mod
+index c2a00fe1cb1a7ad88a92f3833941ce476a322b7a..c3a80c9bc680d4b6a55b17caca380c24f5dcc9c3 100644
+--- a/simapp/go.mod
++++ b/simapp/go.mod
+@@ -1,15 +1,15 @@
+ module cosmossdk.io/simapp
+ 
+-go 1.19
++go 1.20
+ 
+ require (
+ 	cosmossdk.io/api v0.3.1
+-	cosmossdk.io/core v0.5.1
++	cosmossdk.io/core v0.6.1
+ 	cosmossdk.io/depinject v1.0.0-alpha.4
+ 	cosmossdk.io/math v1.4.0
+ 	cosmossdk.io/tools/rosetta v0.2.1
+ 	github.com/cometbft/cometbft v0.37.5
+-	github.com/cometbft/cometbft-db v0.8.0
++	github.com/cometbft/cometbft-db v0.9.1
+ 	github.com/cosmos/cosmos-sdk v0.47.8
+ 	github.com/golang/mock v1.6.0
+ 	github.com/spf13/cast v1.6.0
+@@ -32,6 +32,7 @@ require (
+ 	github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4 // indirect
+ 	github.com/99designs/keyring v1.2.1 // indirect
+ 	github.com/ChainSafe/go-schnorrkel v1.0.0 // indirect
++	github.com/DataDog/zstd v1.5.2 // indirect
+ 	github.com/armon/go-metrics v0.4.1 // indirect
+ 	github.com/aws/aws-sdk-go v1.44.203 // indirect
+ 	github.com/beorn7/perks v1.0.1 // indirect
+@@ -45,16 +46,19 @@ require (
+ 	github.com/cockroachdb/apd/v2 v2.0.2 // indirect
+ 	github.com/cockroachdb/errors v1.10.0 // indirect
+ 	github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b // indirect
++	github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46 // indirect
+ 	github.com/cockroachdb/redact v1.1.5 // indirect
+ 	github.com/coinbase/rosetta-sdk-go/types v1.0.0 // indirect
+ 	github.com/confio/ics23/go v0.9.0 // indirect
+ 	github.com/cosmos/btcutil v1.0.5 // indirect
++	github.com/cosmos/cosmos-db v1.0.0 // indirect
+ 	github.com/cosmos/cosmos-proto v1.0.0-beta.5 // indirect
+ 	github.com/cosmos/go-bip39 v1.0.0 // indirect
+ 	github.com/cosmos/gogogateway v1.2.0 // indirect
+ 	github.com/cosmos/gogoproto v1.7.0 // indirect
+-	github.com/cosmos/iavl v0.20.1 // indirect
+-	github.com/cosmos/ledger-cosmos-go v0.12.4 // indirect
++	github.com/cosmos/iavl v1.2.0 // indirect
++	github.com/cosmos/ics23/go v0.10.0 // indirect
++	github.com/cosmos/ledger-cosmos-go v0.13.1 // indirect
+ 	github.com/cosmos/rosetta-sdk-go v0.10.0 // indirect
+ 	github.com/creachadair/taskgroup v0.3.2 // indirect
+ 	github.com/danieljoos/wincred v1.1.2 // indirect
+@@ -66,6 +70,7 @@ require (
+ 	github.com/dgryski/go-farm v0.0.0-20200201041132-a6ae2369ad13 // indirect
+ 	github.com/dustin/go-humanize v1.0.1 // indirect
+ 	github.com/dvsekhvalnov/jose2go v1.6.0 // indirect
++	github.com/emicklei/dot v1.4.2 // indirect
+ 	github.com/felixge/httpsnoop v1.0.4 // indirect
+ 	github.com/fsnotify/fsnotify v1.7.0 // indirect
+ 	github.com/getsentry/sentry-go v0.23.0 // indirect
+@@ -114,7 +119,7 @@ require (
+ 	github.com/kr/text v0.2.0 // indirect
+ 	github.com/lib/pq v1.10.7 // indirect
+ 	github.com/libp2p/go-buffer-pool v0.1.0 // indirect
+-	github.com/linxGnu/grocksdb v1.8.4 // indirect
++	github.com/linxGnu/grocksdb v1.8.6 // indirect
+ 	github.com/magiconair/properties v1.8.7 // indirect
+ 	github.com/manifoldco/promptui v0.9.0 // indirect
+ 	github.com/mattn/go-colorable v0.1.13 // indirect
+@@ -151,7 +156,7 @@ require (
+ 	github.com/ulikunitz/xz v0.5.11 // indirect
+ 	github.com/zondax/hid v0.9.2 // indirect
+ 	github.com/zondax/ledger-go v0.14.3 // indirect
+-	go.etcd.io/bbolt v1.3.7 // indirect
++	go.etcd.io/bbolt v1.3.8 // indirect
+ 	go.opencensus.io v0.24.0 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.46.1 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.46.1 // indirect
+@@ -187,6 +192,7 @@ replace (
+ 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
+ 	// Simapp always use the latest version of the cosmos-sdk
+ 	github.com/cosmos/cosmos-sdk => ../.
++	github.com/cosmos/iavl => github.com/kava-labs/iavl v1.2.0-kava.2
+ 	// Fix upstream GHSA-h395-qcrw-5vmq and GHSA-3vp4-m3rf-835h vulnerabilities.
+ 	// TODO Remove it: https://github.com/cosmos/cosmos-sdk/issues/10409
+ 	github.com/gin-gonic/gin => github.com/gin-gonic/gin v1.9.0
+diff --git a/simapp/go.sum b/simapp/go.sum
+index d5072c598697b4eed65b3ad7a2a9f687d426f7fe..926cf52cfa977bb71dd49a5775025744c5771f28 100644
+--- a/simapp/go.sum
++++ b/simapp/go.sum
+@@ -186,8 +186,8 @@ cloud.google.com/go/workflows v1.6.0/go.mod h1:6t9F5h/unJz41YqfBmqSASJSXccBLtD1V
+ cloud.google.com/go/workflows v1.7.0/go.mod h1:JhSrZuVZWuiDfKEFxU0/F1PQjmpnpcoISEXH2bcHC3M=
+ cosmossdk.io/api v0.3.1 h1:NNiOclKRR0AOlO4KIqeaG6PS6kswOMhHD0ir0SscNXE=
+ cosmossdk.io/api v0.3.1/go.mod h1:DfHfMkiNA2Uhy8fj0JJlOCYOBp4eWUUJ1te5zBGNyIw=
+-cosmossdk.io/core v0.5.1 h1:vQVtFrIYOQJDV3f7rw4pjjVqc1id4+mE0L9hHP66pyI=
+-cosmossdk.io/core v0.5.1/go.mod h1:KZtwHCLjcFuo0nmDc24Xy6CRNEL9Vl/MeimQ2aC7NLE=
++cosmossdk.io/core v0.6.1 h1:OBy7TI2W+/gyn2z40vVvruK3di+cAluinA6cybFbE7s=
++cosmossdk.io/core v0.6.1/go.mod h1:g3MMBCBXtxbDWBURDVnJE7XML4BG5qENhs0gzkcpuFA=
+ cosmossdk.io/depinject v1.0.0-alpha.4 h1:PLNp8ZYAMPTUKyG9IK2hsbciDWqna2z1Wsl98okJopc=
+ cosmossdk.io/depinject v1.0.0-alpha.4/go.mod h1:HeDk7IkR5ckZ3lMGs/o91AVUc7E596vMaOmslGFM3yU=
+ cosmossdk.io/errors v1.0.1 h1:bzu+Kcr0kS/1DuPBtUFdWjzLqyUuCiyHjyJB6srBV/0=
+@@ -209,6 +209,8 @@ github.com/BurntSushi/xgb v0.0.0-20160522181843-27f122750802/go.mod h1:IVnqGOEym
+ github.com/ChainSafe/go-schnorrkel v1.0.0 h1:3aDA67lAykLaG1y3AOjs88dMxC88PgUuHRrLeDnvGIM=
+ github.com/ChainSafe/go-schnorrkel v1.0.0/go.mod h1:dpzHYVxLZcp8pjlV+O+UR8K0Hp/z7vcchBSbMBEhCw4=
+ github.com/DataDog/datadog-go v3.2.0+incompatible/go.mod h1:LButxg5PwREeZtORoXG3tL4fMGNddJ+vMq1mwgfaqoQ=
++github.com/DataDog/zstd v1.5.2 h1:vUG4lAyuPCXO0TLbXvPv7EB7cNK1QV/luu55UHLrrn8=
++github.com/DataDog/zstd v1.5.2/go.mod h1:g4AWEaM3yOg3HYfnJ3YIawPnVdXJh9QME85blwSAmyw=
+ github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go.mod h1:r7JcOSlj0wfOMncg0iLm8Leh48TZaKVeNIfJntJ2wa0=
+ github.com/Microsoft/go-winio v0.6.1 h1:9/kr64B9VUZrLm5YYwbGtUJnMgqWVOdUAXu6Migciow=
+ github.com/Nvveen/Gotty v0.0.0-20120604004816-cd527374f1e5 h1:TngWCqHvy9oXAN6lEVMRuU21PR1EtLVZJmdB18Gu3Rw=
+@@ -300,10 +302,13 @@ github.com/cncf/xds/go v0.0.0-20231128003011-0fa0005c9caa h1:jQCWAUqqlij9Pgj2i/P
+ github.com/cockroachdb/apd/v2 v2.0.2 h1:weh8u7Cneje73dDh+2tEVLUvyBc89iwepWCD8b8034E=
+ github.com/cockroachdb/apd/v2 v2.0.2/go.mod h1:DDxRlzC2lo3/vSlmSoS7JkqbbrARPuFOGr0B9pvN3Gw=
+ github.com/cockroachdb/datadriven v0.0.0-20190809214429-80d97fb3cbaa/go.mod h1:zn76sxSg3SzpJ0PPJaLDCu+Bu0Lg3sKTORVIj19EIF8=
++github.com/cockroachdb/datadriven v1.0.2 h1:H9MtNqVoVhvd9nCBwOyDjUEdZCREqbIdCJD93PBm/jA=
+ github.com/cockroachdb/errors v1.10.0 h1:lfxS8zZz1+OjtV4MtNWgboi/W5tyLEB6VQZBXN+0VUU=
+ github.com/cockroachdb/errors v1.10.0/go.mod h1:lknhIsEVQ9Ss/qKDBQS/UqFSvPQjOwNq2qyKAxtHRqE=
+ github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b h1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=
+ github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b/go.mod h1:Vz9DsVWQQhf3vs21MhPMZpMGSht7O/2vFW2xusFUVOs=
++github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46 h1:yMaoO76pV9knZ6bzEwzPSHnPSCTnrJohwkIQirmii70=
++github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46/go.mod h1:9lRMC4XN3/BLPtIp6kAKwIaHu369NOf2rMucPzipz50=
+ github.com/cockroachdb/redact v1.1.5 h1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=
+ github.com/cockroachdb/redact v1.1.5/go.mod h1:BVNblN9mBWFyMyqK1k3AAiSxhvhfK2oOZZ2lK+dpvRg=
+ github.com/codahale/hdrhistogram v0.0.0-20161010025455-3a0bb77429bd/go.mod h1:sE/e/2PUdi/liOCUjSTXgM1o87ZssimdTWN964YiIeI=
+@@ -311,8 +316,8 @@ github.com/coinbase/rosetta-sdk-go/types v1.0.0 h1:jpVIwLcPoOeCR6o1tU+Xv7r5bMONN
+ github.com/coinbase/rosetta-sdk-go/types v1.0.0/go.mod h1:eq7W2TMRH22GTW0N0beDnN931DW0/WOI1R2sdHNHG4c=
+ github.com/cometbft/cometbft v0.37.5 h1:/U/TlgMh4NdnXNo+YU9T2NMCWyhXNDF34Mx582jlvq0=
+ github.com/cometbft/cometbft v0.37.5/go.mod h1:QC+mU0lBhKn8r9qvmnq53Dmf3DWBt4VtkcKw2C81wxY=
+-github.com/cometbft/cometbft-db v0.8.0 h1:vUMDaH3ApkX8m0KZvOFFy9b5DZHBAjsnEuo9AKVZpjo=
+-github.com/cometbft/cometbft-db v0.8.0/go.mod h1:6ASCP4pfhmrCBpfk01/9E1SI29nD3HfVHrY4PG8x5c0=
++github.com/cometbft/cometbft-db v0.9.1 h1:MIhVX5ja5bXNHF8EYrThkG9F7r9kSfv8BX4LWaxWJ4M=
++github.com/cometbft/cometbft-db v0.9.1/go.mod h1:iliyWaoV0mRwBJoizElCwwRA9Tf7jZJOURcRZF9m60U=
+ github.com/confio/ics23/go v0.9.0 h1:cWs+wdbS2KRPZezoaaj+qBleXgUk5WOQFMP3CQFGTr4=
+ github.com/confio/ics23/go v0.9.0/go.mod h1:4LPZ2NYqnYIVRklaozjNR1FScgDJ2s5Xrp+e/mYVRak=
+ github.com/containerd/continuity v0.3.0 h1:nisirsYROK15TAMVukJOUyGJjz4BNQJBVsNvAXZJ/eg=
+@@ -324,6 +329,8 @@ github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSV
+ github.com/coreos/pkg v0.0.0-20160727233714-3ac0863d7acf/go.mod h1:E3G3o1h8I7cfcXa63jLwjI0eiQQMgzzUDFVpN/nH/eA=
+ github.com/cosmos/btcutil v1.0.5 h1:t+ZFcX77LpKtDBhjucvnOH8C2l2ioGsBNEQ3jef8xFk=
+ github.com/cosmos/btcutil v1.0.5/go.mod h1:IyB7iuqZMJlthe2tkIFL33xPyzbFYP0XVdS8P5lUPis=
++github.com/cosmos/cosmos-db v1.0.0 h1:EVcQZ+qYag7W6uorBKFPvX6gRjw6Uq2hIh4hCWjuQ0E=
++github.com/cosmos/cosmos-db v1.0.0/go.mod h1:iBvi1TtqaedwLdcrZVYRSSCb6eSy61NLj4UNmdIgs0U=
+ github.com/cosmos/cosmos-proto v1.0.0-beta.5 h1:eNcayDLpip+zVLRLYafhzLvQlSmyab+RC5W7ZfmxJLA=
+ github.com/cosmos/cosmos-proto v1.0.0-beta.5/go.mod h1:hQGLpiIUloJBMdQMMWb/4wRApmI9hjHH05nefC0Ojec=
+ github.com/cosmos/go-bip39 v0.0.0-20180819234021-555e2067c45d/go.mod h1:tSxLoYXyBmiFeKpvmq4dzayMdCjCnu8uqmCysIGBT2Y=
+@@ -334,12 +341,12 @@ github.com/cosmos/gogogateway v1.2.0/go.mod h1:iQpLkGWxYcnCdz5iAdLcRBSw3h7NXeOkZ
+ github.com/cosmos/gogoproto v1.4.2/go.mod h1:cLxOsn1ljAHSV527CHOtaIP91kK6cCrZETRBrkzItWU=
+ github.com/cosmos/gogoproto v1.7.0 h1:79USr0oyXAbxg3rspGh/m4SWNyoz/GLaAh0QlCe2fro=
+ github.com/cosmos/gogoproto v1.7.0/go.mod h1:yWChEv5IUEYURQasfyBW5ffkMHR/90hiHgbNgrtp4j0=
+-github.com/cosmos/iavl v0.20.1 h1:rM1kqeG3/HBT85vsZdoSNsehciqUQPWrR4BYmqE2+zg=
+-github.com/cosmos/iavl v0.20.1/go.mod h1:WO7FyvaZJoH65+HFOsDir7xU9FWk2w9cHXNW1XHcl7A=
++github.com/cosmos/ics23/go v0.10.0 h1:iXqLLgp2Lp+EdpIuwXTYIQU+AiHj9mOC2X9ab++bZDM=
++github.com/cosmos/ics23/go v0.10.0/go.mod h1:ZfJSmng/TBNTBkFemHHHj5YY7VAU/MBU980F4VU1NG0=
+ github.com/cosmos/keyring v1.2.0 h1:8C1lBP9xhImmIabyXW4c3vFjjLiBdGCmfLUfeZlV1Yo=
+ github.com/cosmos/keyring v1.2.0/go.mod h1:fc+wB5KTk9wQ9sDx0kFXB3A0MaeGHM9AwRStKOQ5vOA=
+-github.com/cosmos/ledger-cosmos-go v0.12.4 h1:drvWt+GJP7Aiw550yeb3ON/zsrgW0jgh5saFCr7pDnw=
+-github.com/cosmos/ledger-cosmos-go v0.12.4/go.mod h1:fjfVWRf++Xkygt9wzCsjEBdjcf7wiiY35fv3ctT+k4M=
++github.com/cosmos/ledger-cosmos-go v0.13.1 h1:12ac9+GwBb9BjP7X5ygpFk09Itwzjzfmg6A2CWFjoVs=
++github.com/cosmos/ledger-cosmos-go v0.13.1/go.mod h1:5tv2RVJEd2+Y38TIQN4CRjJeQGyqOEiKJDfqhk5UjqE=
+ github.com/cosmos/rosetta-sdk-go v0.10.0 h1:E5RhTruuoA7KTIXUcMicL76cffyeoyvNybzUGSKFTcM=
+ github.com/cosmos/rosetta-sdk-go v0.10.0/go.mod h1:SImAZkb96YbwvoRkzSMQB6noNJXFgWl/ENIznEoYQI4=
+ github.com/cpuguy83/go-md2man v1.0.10/go.mod h1:SmD6nW6nTyfqj6ABTjUi3V3JVMnlJmwcJI5acqYI6dE=
+@@ -381,6 +388,8 @@ github.com/eapache/go-resiliency v1.1.0/go.mod h1:kFI+JgMyC7bLPUVY133qvEBtVayf5m
+ github.com/eapache/go-xerial-snappy v0.0.0-20180814174437-776d5712da21/go.mod h1:+020luEh2TKB4/GOp8oxxtq0Daoen/Cii55CzbTV6DU=
+ github.com/eapache/queue v1.1.0/go.mod h1:6eCeP0CKFpHLu8blIFXhExK/dRa7WDZfr6jVFPTqq+I=
+ github.com/edsrzf/mmap-go v1.0.0/go.mod h1:YO35OhQPt3KJa3ryjFM5Bs14WD66h8eGKpfaBNrHW5M=
++github.com/emicklei/dot v1.4.2 h1:UbK6gX4yvrpHKlxuUQicwoAis4zl8Dzwit9SnbBAXWw=
++github.com/emicklei/dot v1.4.2/go.mod h1:DeV7GvQtIw4h2u73RKBkkFdvVAz0D9fzeJrgPW6gy/s=
+ github.com/envoyproxy/go-control-plane v0.6.9/go.mod h1:SBwIajubJHhxtWwsL9s8ss4safvEdbitLhGGK48rN6g=
+ github.com/envoyproxy/go-control-plane v0.9.0/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
+ github.com/envoyproxy/go-control-plane v0.9.1-0.20191026205805-5f8ba28d4473/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
+@@ -679,6 +688,8 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
++github.com/kava-labs/iavl v1.2.0-kava.2 h1:RfEqQ9u7fvhzXOfYxxqEnVNCTb3pYJiT7X86N6cgI0M=
++github.com/kava-labs/iavl v1.2.0-kava.2/go.mod h1:nNoeUFw64lfPvcj3yZ7W7BvmlTxu9ANGsJcUiPSOAdw=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+ github.com/kisielk/errcheck v1.2.0/go.mod h1:/BMXB+zMLi60iA8Vv6Ksmxu/1UDYcXs4uQLJ+jE2L00=
+ github.com/kisielk/errcheck v1.5.0/go.mod h1:pFxgyoBC7bSaBwPgfKdkLd5X25qrDl4LWUI2bnpBCr8=
+@@ -711,8 +722,8 @@ github.com/libp2p/go-buffer-pool v0.1.0 h1:oK4mSFcQz7cTQIfqbe4MIj9gLW+mnanjyFtc6
+ github.com/libp2p/go-buffer-pool v0.1.0/go.mod h1:N+vh8gMqimBzdKkSMVuydVDq+UV5QTWy5HSiZacSbPg=
+ github.com/lightstep/lightstep-tracer-common/golang/gogo v0.0.0-20190605223551-bc2310a04743/go.mod h1:qklhhLq1aX+mtWk9cPHPzaBjWImj5ULL6C7HFJtXQMM=
+ github.com/lightstep/lightstep-tracer-go v0.18.1/go.mod h1:jlF1pusYV4pidLvZ+XD0UBX0ZE6WURAspgAczcDHrL4=
+-github.com/linxGnu/grocksdb v1.8.4 h1:ZMsBpPpJNtRLHiKKp0mI7gW+NT4s7UgfD5xHxx1jVRo=
+-github.com/linxGnu/grocksdb v1.8.4/go.mod h1:xZCIb5Muw+nhbDK4Y5UJuOrin5MceOuiXkVUR7vp4WY=
++github.com/linxGnu/grocksdb v1.8.6 h1:O7I6SIGPrypf3f/gmrrLUBQDKfO8uOoYdWf4gLS06tc=
++github.com/linxGnu/grocksdb v1.8.6/go.mod h1:xZCIb5Muw+nhbDK4Y5UJuOrin5MceOuiXkVUR7vp4WY=
+ github.com/lyft/protoc-gen-validate v0.0.13/go.mod h1:XbGvPuh87YZc5TdIa2/I4pLk0QoUACkjt2znoq26NVQ=
+ github.com/magiconair/properties v1.8.0/go.mod h1:PppfXfuXeibc/6YijjN8zIbojt8czPbwD3XqdrwzmxQ=
+ github.com/magiconair/properties v1.8.7 h1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=
+@@ -787,7 +798,7 @@ github.com/onsi/ginkgo v1.16.4 h1:29JGrr5oVBm5ulCWet69zQkzWipVXIol6ygQUe/EzNc=
+ github.com/onsi/gomega v1.4.3/go.mod h1:ex+gbHU/CVuBBDIJjb2X0qEXbFg53c61hWP/1CpauHY=
+ github.com/onsi/gomega v1.7.1/go.mod h1:XdKZgCCFLUoM/7CFJVPcG8C1xQ1AJ0vpAezJrB7JYyY=
+ github.com/onsi/gomega v1.10.1/go.mod h1:iN09h71vgCQne3DLsj+A5owkum+a2tYe+TOCB1ybHNo=
+-github.com/onsi/gomega v1.20.0 h1:8W0cWlwFkflGPLltQvLRB7ZVD5HuP6ng320w2IS245Q=
++github.com/onsi/gomega v1.26.0 h1:03cDLK28U6hWvCAns6NeydX3zIm4SF3ci69ulidS32Q=
+ github.com/op/go-logging v0.0.0-20160315200505-970db520ece7/go.mod h1:HzydrMdWErDVzsI23lYNej1Htcns9BCg93Dk0bBINWk=
+ github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
+ github.com/opencontainers/image-spec v1.1.0-rc2 h1:2zx/Stx4Wc5pIPDvIxHXvXtQFW/7XWJGmnM7r3wg034=
+@@ -976,8 +987,8 @@ github.com/zondax/hid v0.9.2/go.mod h1:l5wttcP0jwtdLjqjMMWFVEE7d1zO0jvSPA9OPZxWp
+ github.com/zondax/ledger-go v0.14.3 h1:wEpJt2CEcBJ428md/5MgSLsXLBos98sBOyxNmCjfUCw=
+ github.com/zondax/ledger-go v0.14.3/go.mod h1:IKKaoxupuB43g4NxeQmbLXv7T9AlQyie1UpHb342ycI=
+ go.etcd.io/bbolt v1.3.3/go.mod h1:IbVyRI1SCnLcuJnV2u8VeU0CEYM7e686BmAb1XKL+uU=
+-go.etcd.io/bbolt v1.3.7 h1:j+zJOnnEjF/kyHlDDgGnVL/AIqIJPq8UoB2GSNfkUfQ=
+-go.etcd.io/bbolt v1.3.7/go.mod h1:N9Mkw9X8x5fupy0IKsmuqVtoGDyxsaDlbk4Rd05IAQw=
++go.etcd.io/bbolt v1.3.8 h1:xs88BrvEv273UsB79e0hcVrlUWmS0a8upikMFhSyAtA=
++go.etcd.io/bbolt v1.3.8/go.mod h1:N9Mkw9X8x5fupy0IKsmuqVtoGDyxsaDlbk4Rd05IAQw=
+ go.etcd.io/etcd v0.0.0-20191023171146-3cf2f69b5738/go.mod h1:dnLIgRNXwCJa5e+c6mIZCrds/GIG4ncV9HhK5PX7jPg=
+ go.opencensus.io v0.20.1/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
+ go.opencensus.io v0.20.2/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
+diff --git a/store/cache/cache_test.go b/store/cache/cache_test.go
+index c9d4f1e8f7b9909ea73edfaee125667f6d1979be..ef40cadc415860eea2d69a13558f8c31b6a3f833 100644
+--- a/store/cache/cache_test.go
++++ b/store/cache/cache_test.go
+@@ -4,23 +4,25 @@ import (
+ 	"fmt"
+ 	"testing"
+ 
++	"cosmossdk.io/log"
+ 	dbm "github.com/cometbft/cometbft-db"
+ 	"github.com/cosmos/iavl"
++	iavldb "github.com/cosmos/iavl/db"
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cosmos/cosmos-sdk/store/cache"
+ 	"github.com/cosmos/cosmos-sdk/store/cachekv"
+ 	iavlstore "github.com/cosmos/cosmos-sdk/store/iavl"
+ 	"github.com/cosmos/cosmos-sdk/store/types"
++	"github.com/cosmos/cosmos-sdk/store/wrapper"
+ )
+ 
+ func TestGetOrSetStoreCache(t *testing.T) {
+-	db := dbm.NewMemDB()
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
+ 	mngr := cache.NewCommitKVStoreCacheManager(cache.DefaultCommitKVStoreCacheSize)
+ 
+ 	sKey := types.NewKVStoreKey("test")
+-	tree, err := iavl.NewMutableTree(db, 100, false)
+-	require.NoError(t, err)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), 100, false, log.NewNopLogger())
+ 	store := iavlstore.UnsafeNewStore(tree)
+ 	store2 := mngr.GetStoreCache(sKey, store)
+ 
+@@ -29,12 +31,11 @@ func TestGetOrSetStoreCache(t *testing.T) {
+ }
+ 
+ func TestUnwrap(t *testing.T) {
+-	db := dbm.NewMemDB()
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
+ 	mngr := cache.NewCommitKVStoreCacheManager(cache.DefaultCommitKVStoreCacheSize)
+ 
+ 	sKey := types.NewKVStoreKey("test")
+-	tree, err := iavl.NewMutableTree(db, 100, false)
+-	require.NoError(t, err)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), 100, false, log.NewNopLogger())
+ 	store := iavlstore.UnsafeNewStore(tree)
+ 	_ = mngr.GetStoreCache(sKey, store)
+ 
+@@ -43,12 +44,11 @@ func TestUnwrap(t *testing.T) {
+ }
+ 
+ func TestStoreCache(t *testing.T) {
+-	db := dbm.NewMemDB()
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
+ 	mngr := cache.NewCommitKVStoreCacheManager(cache.DefaultCommitKVStoreCacheSize)
+ 
+ 	sKey := types.NewKVStoreKey("test")
+-	tree, err := iavl.NewMutableTree(db, 100, false)
+-	require.NoError(t, err)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), 100, false, log.NewNopLogger())
+ 	store := iavlstore.UnsafeNewStore(tree)
+ 	kvStore := mngr.GetStoreCache(sKey, store)
+ 
+@@ -70,12 +70,11 @@ func TestStoreCache(t *testing.T) {
+ }
+ 
+ func TestReset(t *testing.T) {
+-	db := dbm.NewMemDB()
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
+ 	mngr := cache.NewCommitKVStoreCacheManager(cache.DefaultCommitKVStoreCacheSize)
+ 
+ 	sKey := types.NewKVStoreKey("test")
+-	tree, err := iavl.NewMutableTree(db, 100, false)
+-	require.NoError(t, err)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), 100, false, log.NewNopLogger())
+ 	store := iavlstore.UnsafeNewStore(tree)
+ 	store2 := mngr.GetStoreCache(sKey, store)
+ 
+@@ -91,12 +90,11 @@ func TestReset(t *testing.T) {
+ }
+ 
+ func TestCacheWrap(t *testing.T) {
+-	db := dbm.NewMemDB()
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
+ 	mngr := cache.NewCommitKVStoreCacheManager(cache.DefaultCommitKVStoreCacheSize)
+ 
+ 	sKey := types.NewKVStoreKey("test")
+-	tree, err := iavl.NewMutableTree(db, 100, false)
+-	require.NoError(t, err)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), 100, false, log.NewNopLogger())
+ 	store := iavlstore.UnsafeNewStore(tree)
+ 
+ 	cacheWrapper := mngr.GetStoreCache(sKey, store).CacheWrap()
+diff --git a/store/iavl/store.go b/store/iavl/store.go
+index 28e7f68df7d16d8ca05b1768689c235e8e459a71..24077cfd58c87ce8d5d58f6f22fad60b0693f769 100644
+--- a/store/iavl/store.go
++++ b/store/iavl/store.go
+@@ -6,17 +6,20 @@ import (
+ 	"io"
+ 	"time"
+ 
++	clog "cosmossdk.io/log"
+ 	dbm "github.com/cometbft/cometbft-db"
+ 	abci "github.com/cometbft/cometbft/abci/types"
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	tmcrypto "github.com/cometbft/cometbft/proto/tendermint/crypto"
+ 	ics23 "github.com/confio/ics23/go"
+ 	"github.com/cosmos/iavl"
++	iavldb "github.com/cosmos/iavl/db"
+ 
+ 	"github.com/cosmos/cosmos-sdk/store/cachekv"
+ 	pruningtypes "github.com/cosmos/cosmos-sdk/store/pruning/types"
+ 	"github.com/cosmos/cosmos-sdk/store/tracekv"
+ 	"github.com/cosmos/cosmos-sdk/store/types"
++	"github.com/cosmos/cosmos-sdk/store/wrapper"
+ 	"github.com/cosmos/cosmos-sdk/telemetry"
+ 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+ 	"github.com/cosmos/cosmos-sdk/types/kv"
+@@ -52,10 +55,8 @@ func LoadStore(db dbm.DB, logger log.Logger, key types.StoreKey, id types.Commit
+ // provided DB. An error is returned if the version fails to load, or if called with a positive
+ // version on an empty tree.
+ func LoadStoreWithInitialVersion(db dbm.DB, logger log.Logger, key types.StoreKey, id types.CommitID, lazyLoading bool, initialVersion uint64, cacheSize int, disableFastNode bool) (types.CommitKVStore, error) {
+-	tree, err := iavl.NewMutableTreeWithOpts(db, cacheSize, &iavl.Options{InitialVersion: initialVersion}, disableFastNode)
+-	if err != nil {
+-		return nil, err
+-	}
++	cosmosdb := wrapper.NewCosmosDB(db)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(cosmosdb), cacheSize, disableFastNode, clog.NewNopLogger(), iavl.InitialVersionOption(initialVersion))
+ 
+ 	isUpgradeable, err := tree.IsUpgradeable()
+ 	if err != nil {
+@@ -72,11 +73,7 @@ func LoadStoreWithInitialVersion(db dbm.DB, logger log.Logger, key types.StoreKe
+ 		)
+ 	}
+ 
+-	if lazyLoading {
+-		_, err = tree.LazyLoadVersion(id.Version)
+-	} else {
+-		_, err = tree.LoadVersion(id.Version)
+-	}
++	_, err = tree.LoadVersion(id.Version)
+ 
+ 	if err != nil {
+ 		return nil, err
+@@ -87,7 +84,7 @@ func LoadStoreWithInitialVersion(db dbm.DB, logger log.Logger, key types.StoreKe
+ 	}
+ 
+ 	return &Store{
+-		tree:   tree,
++		tree:   &mutableTree{tree},
+ 		logger: logger,
+ 	}, nil
+ }
+@@ -100,7 +97,7 @@ func LoadStoreWithInitialVersion(db dbm.DB, logger log.Logger, key types.StoreKe
+ // passed into iavl.MutableTree
+ func UnsafeNewStore(tree *iavl.MutableTree) *Store {
+ 	return &Store{
+-		tree: tree,
++		tree: &mutableTree{tree},
+ 	}
+ }
+ 
+@@ -142,10 +139,7 @@ func (st *Store) Commit() types.CommitID {
+ 
+ // LastCommitID implements Committer.
+ func (st *Store) LastCommitID() types.CommitID {
+-	hash, err := st.tree.Hash()
+-	if err != nil {
+-		panic(err)
+-	}
++	hash := st.tree.Hash()
+ 
+ 	return types.CommitID{
+ 		Version: st.tree.Version(),
+@@ -228,22 +222,22 @@ func (st *Store) Delete(key []byte) {
+ 	}
+ }
+ 
+-// DeleteVersions deletes a series of versions from the MutableTree. An error
++// DeleteVersionsTo deletes versions upto the given version from the MutableTree. An error
+ // is returned if any single version is invalid or the delete fails. All writes
+ // happen in a single batch with a single commit.
+-func (st *Store) DeleteVersions(versions ...int64) error {
+-	return st.tree.DeleteVersions(versions...)
++func (st *Store) DeleteVersionsTo(version int64) error {
++	return st.tree.DeleteVersionsTo(version)
++}
++
++// DeleteVersionsFrom deletes from the given version upwards form the MutableTree.
++func (st *Store) DeleteVersionsFrom(version int64) error {
++	return st.tree.DeleteVersionsFrom(version)
+ }
+ 
+ // LoadVersionForOverwriting attempts to load a tree at a previously committed
+ // version, or the latest version below it. Any versions greater than targetVersion will be deleted.
+ func (st *Store) LoadVersionForOverwriting(targetVersion int64) (int64, error) {
+-	return st.tree.LoadVersionForOverwriting(targetVersion)
+-}
+-
+-// LazyLoadVersionForOverwriting is the lazy version of LoadVersionForOverwriting.
+-func (st *Store) LazyLoadVersionForOverwriting(targetVersion int64) (int64, error) {
+-	return st.tree.LazyLoadVersionForOverwriting(targetVersion)
++	return targetVersion, st.tree.LoadVersionForOverwriting(targetVersion)
+ }
+ 
+ // Implements types.KVStore.
+@@ -285,7 +279,7 @@ func (st *Store) Export(version int64) (*iavl.Exporter, error) {
+ 
+ // Import imports an IAVL tree at the given version, returning an iavl.Importer for importing.
+ func (st *Store) Import(version int64) (*iavl.Importer, error) {
+-	tree, ok := st.tree.(*iavl.MutableTree)
++	tree, ok := st.tree.(*mutableTree)
+ 	if !ok {
+ 		return nil, errors.New("iavl import failed: unable to find mutable tree")
+ 	}
+@@ -395,23 +389,24 @@ func (st *Store) Query(req abci.RequestQuery) (res abci.ResponseQuery) {
+ func getProofFromTree(tree *iavl.MutableTree, key []byte, exists bool) *tmcrypto.ProofOps {
+ 	var (
+ 		commitmentProof *ics23.CommitmentProof
+-		err             error
+ 	)
+ 
+ 	if exists {
+ 		// value was found
+-		commitmentProof, err = tree.GetMembershipProof(key)
++		tempCommitmentProof, err := tree.GetMembershipProof(key)
+ 		if err != nil {
+ 			// sanity check: If value was found, membership proof must be creatable
+ 			panic(fmt.Sprintf("unexpected value for empty proof: %s", err.Error()))
+ 		}
++		commitmentProof = wrapper.ConvertCommitmentProof(tempCommitmentProof)
+ 	} else {
+ 		// value wasn't found
+-		commitmentProof, err = tree.GetNonMembershipProof(key)
++		tempCommitmentProof, err := tree.GetNonMembershipProof(key)
+ 		if err != nil {
+ 			// sanity check: If value wasn't found, nonmembership proof must be creatable
+ 			panic(fmt.Sprintf("unexpected error for nonexistence proof: %s", err.Error()))
+ 		}
++		commitmentProof = wrapper.ConvertCommitmentProof(tempCommitmentProof)
+ 	}
+ 
+ 	op := types.NewIavlCommitmentOp(key, commitmentProof)
+diff --git a/store/iavl/store_test.go b/store/iavl/store_test.go
+index f73c86197c0759462bc314cddc36d31dfc5273c4..f8de85078b55c1c01f0247ea55b63759959e52f1 100644
+--- a/store/iavl/store_test.go
++++ b/store/iavl/store_test.go
+@@ -5,12 +5,15 @@ import (
+ 	"fmt"
+ 	"testing"
+ 
++	"cosmossdk.io/log"
+ 	"github.com/cosmos/cosmos-sdk/store/cachekv"
++	"github.com/cosmos/cosmos-sdk/store/wrapper"
+ 
+ 	dbm "github.com/cometbft/cometbft-db"
+ 	abci "github.com/cometbft/cometbft/abci/types"
+-	"github.com/cometbft/cometbft/libs/log"
++	cmlog "github.com/cometbft/cometbft/libs/log"
+ 	"github.com/cosmos/iavl"
++	iavldb "github.com/cosmos/iavl/db"
+ 	"github.com/stretchr/testify/require"
+ 
+ 	"github.com/cosmos/cosmos-sdk/store/types"
+@@ -34,8 +37,8 @@ func randBytes(numBytes int) []byte {
+ 
+ // make a tree with data from above and save it
+ func newAlohaTree(t *testing.T, db dbm.DB) (*iavl.MutableTree, types.CommitID) {
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	dbt := wrapper.NewCosmosDB(db)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(dbt), cacheSize, false, log.NewNopLogger())
+ 
+ 	for k, v := range treeData {
+ 		tree.Set([]byte(k), []byte(v))
+@@ -100,17 +103,17 @@ func TestLoadStore(t *testing.T) {
+ 	require.Equal(t, string(hcStore.Get([]byte("hello"))), "ciao")
+ 
+ 	// Querying a new store at some previous non-pruned height H
+-	newHStore, err := LoadStore(db, log.NewNopLogger(), types.NewKVStoreKey("test"), cIDH, false, DefaultIAVLCacheSize, false)
++	newHStore, err := LoadStore(db, cmlog.NewNopLogger(), types.NewKVStoreKey("test"), cIDH, false, DefaultIAVLCacheSize, false)
+ 	require.NoError(t, err)
+ 	require.Equal(t, string(newHStore.Get([]byte("hello"))), "hallo")
+ 
+ 	// Querying a new store at some previous pruned height Hp
+-	newHpStore, err := LoadStore(db, log.NewNopLogger(), types.NewKVStoreKey("test"), cIDHp, false, DefaultIAVLCacheSize, false)
++	newHpStore, err := LoadStore(db, cmlog.NewNopLogger(), types.NewKVStoreKey("test"), cIDHp, false, DefaultIAVLCacheSize, false)
+ 	require.NoError(t, err)
+ 	require.Equal(t, string(newHpStore.Get([]byte("hello"))), "hola")
+ 
+ 	// Querying a new store at current height H
+-	newHcStore, err := LoadStore(db, log.NewNopLogger(), types.NewKVStoreKey("test"), cIDHc, false, DefaultIAVLCacheSize, false)
++	newHcStore, err := LoadStore(db, cmlog.NewNopLogger(), types.NewKVStoreKey("test"), cIDHc, false, DefaultIAVLCacheSize, false)
+ 	require.NoError(t, err)
+ 	require.Equal(t, string(newHcStore.Get([]byte("hello"))), "ciao")
+ }
+@@ -280,10 +283,8 @@ func TestIAVLIterator(t *testing.T) {
+ }
+ 
+ func TestIAVLReverseIterator(t *testing.T) {
+-	db := dbm.NewMemDB()
+-
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 
+ 	iavlStore := UnsafeNewStore(tree)
+ 
+@@ -314,9 +315,8 @@ func TestIAVLReverseIterator(t *testing.T) {
+ }
+ 
+ func TestIAVLPrefixIterator(t *testing.T) {
+-	db := dbm.NewMemDB()
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 
+ 	iavlStore := UnsafeNewStore(tree)
+ 
+@@ -378,9 +378,8 @@ func TestIAVLPrefixIterator(t *testing.T) {
+ }
+ 
+ func TestIAVLReversePrefixIterator(t *testing.T) {
+-	db := dbm.NewMemDB()
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 
+ 	iavlStore := UnsafeNewStore(tree)
+ 
+@@ -446,9 +445,8 @@ func nextVersion(iavl *Store) {
+ }
+ 
+ func TestIAVLNoPrune(t *testing.T) {
+-	db := dbm.NewMemDB()
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 
+ 	iavlStore := UnsafeNewStore(tree)
+ 	nextVersion(iavlStore)
+@@ -465,9 +463,8 @@ func TestIAVLNoPrune(t *testing.T) {
+ }
+ 
+ func TestIAVLStoreQuery(t *testing.T) {
+-	db := dbm.NewMemDB()
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 
+ 	iavlStore := UnsafeNewStore(tree)
+ 
+@@ -568,10 +565,9 @@ func TestIAVLStoreQuery(t *testing.T) {
+ 
+ func BenchmarkIAVLIteratorNext(b *testing.B) {
+ 	b.ReportAllocs()
+-	db := dbm.NewMemDB()
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
+ 	treeSize := 1000
+-	tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(b, err)
++	tree := iavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 
+ 	for i := 0; i < treeSize; i++ {
+ 		key := randBytes(4)
+@@ -604,8 +600,8 @@ func TestSetInitialVersion(t *testing.T) {
+ 		{
+ 			"works with a mutable tree",
+ 			func(db *dbm.MemDB) *Store {
+-				tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-				require.NoError(t, err)
++				dbt := wrapper.NewCosmosDB(db)
++				tree := iavl.NewMutableTree(iavldb.NewWrapper(dbt), cacheSize, false, log.NewNopLogger())
+ 				store := UnsafeNewStore(tree)
+ 
+ 				return store
+@@ -614,8 +610,8 @@ func TestSetInitialVersion(t *testing.T) {
+ 		{
+ 			"throws error on immutable tree",
+ 			func(db *dbm.MemDB) *Store {
+-				tree, err := iavl.NewMutableTree(db, cacheSize, false)
+-				require.NoError(t, err)
++				dbt := wrapper.NewCosmosDB(db)
++				tree := iavl.NewMutableTree(iavldb.NewWrapper(dbt), cacheSize, false, log.NewNopLogger())
+ 				store := UnsafeNewStore(tree)
+ 				_, version, err := store.tree.SaveVersion()
+ 				require.NoError(t, err)
+diff --git a/store/iavl/tree.go b/store/iavl/tree.go
+index 9719e3c7573e65f0e1b1ffc9d06a7236bcd5f693..d5e32eaca617fabb32ce5209af66ed0a788fa68b 100644
+--- a/store/iavl/tree.go
++++ b/store/iavl/tree.go
+@@ -5,11 +5,13 @@ import (
+ 
+ 	"github.com/cosmos/cosmos-sdk/store/types"
+ 	"github.com/cosmos/iavl"
++
++	dbm "github.com/cometbft/cometbft-db"
+ )
+ 
+ var (
+ 	_ Tree = (*immutableTree)(nil)
+-	_ Tree = (*iavl.MutableTree)(nil)
++	_ Tree = (*mutableTree)(nil)
+ )
+ 
+ type (
+@@ -23,18 +25,19 @@ type (
+ 		Set(key, value []byte) (bool, error)
+ 		Remove(key []byte) ([]byte, bool, error)
+ 		SaveVersion() ([]byte, int64, error)
+-		DeleteVersion(version int64) error
+-		DeleteVersions(versions ...int64) error
+ 		Version() int64
+-		Hash() ([]byte, error)
++		Hash() []byte
++		WorkingHash() []byte
+ 		VersionExists(version int64) bool
++		DeleteVersionsTo(version int64) error
++		DeleteVersionsFrom(version int64) error
+ 		GetVersioned(key []byte, version int64) ([]byte, error)
+ 		GetImmutable(version int64) (*iavl.ImmutableTree, error)
+ 		SetInitialVersion(version uint64)
+ 		Iterator(start, end []byte, ascending bool) (types.Iterator, error)
+ 		AvailableVersions() []int
+-		LoadVersionForOverwriting(targetVersion int64) (int64, error)
+-		LazyLoadVersionForOverwriting(targetVersion int64) (int64, error)
++		LoadVersionForOverwriting(targetVersion int64) error
++		TraverseStateChanges(startVersion, endVersion int64, fn func(version int64, changeSet *iavl.ChangeSet) error) error
+ 	}
+ 
+ 	// immutableTree is a simple wrapper around a reference to an iavl.ImmutableTree
+@@ -43,6 +46,10 @@ type (
+ 	immutableTree struct {
+ 		*iavl.ImmutableTree
+ 	}
++
++	mutableTree struct {
++		*iavl.MutableTree
++	}
+ )
+ 
+ func (it *immutableTree) Set(_, _ []byte) (bool, error) {
+@@ -57,12 +64,12 @@ func (it *immutableTree) SaveVersion() ([]byte, int64, error) {
+ 	panic("cannot call 'SaveVersion' on an immutable IAVL tree")
+ }
+ 
+-func (it *immutableTree) DeleteVersion(_ int64) error {
+-	panic("cannot call 'DeleteVersion' on an immutable IAVL tree")
++func (it *immutableTree) DeleteVersionsTo(_ int64) error {
++	panic("cannot call 'DeleteVersionsTo' on an immutable IAVL tree")
+ }
+ 
+-func (it *immutableTree) DeleteVersions(_ ...int64) error {
+-	panic("cannot call 'DeleteVersions' on an immutable IAVL tree")
++func (it *immutableTree) DeleteVersionsFrom(_ int64) error {
++	panic("cannot call 'DeleteVersionsFrom' on an immutable IAVL tree")
+ }
+ 
+ func (it *immutableTree) SetInitialVersion(_ uint64) {
+@@ -93,10 +100,20 @@ func (it *immutableTree) AvailableVersions() []int {
+ 	return []int{}
+ }
+ 
+-func (it *immutableTree) LoadVersionForOverwriting(targetVersion int64) (int64, error) {
++func (it *immutableTree) LoadVersionForOverwriting(targetVersion int64) error {
+ 	panic("cannot call 'LoadVersionForOverwriting' on an immutable IAVL tree")
+ }
+ 
+-func (it *immutableTree) LazyLoadVersionForOverwriting(targetVersion int64) (int64, error) {
+-	panic("cannot call 'LazyLoadVersionForOverwriting' on an immutable IAVL tree")
++func (it *immutableTree) WorkingHash() []byte {
++	panic("cannot call 'WorkingHash' on an immutable IAVL tree")
++}
++
++func (it *immutableTree) Iterator(start, end []byte, ascending bool) (types.Iterator, error) {
++	iterator, err := it.ImmutableTree.Iterator(start, end, ascending)
++	return iterator.(dbm.Iterator), err
++}
++
++func (mt *mutableTree) Iterator(start, end []byte, ascending bool) (types.Iterator, error) {
++	iterator, err := mt.MutableTree.Iterator(start, end, ascending)
++	return iterator.(dbm.Iterator), err
+ }
+diff --git a/store/iavl/tree_test.go b/store/iavl/tree_test.go
+index 9abb7aa50de5aaa57f274d08d574315a33ae4f78..87721c36a43104921db2337847cd900ef8f724a1 100644
+--- a/store/iavl/tree_test.go
++++ b/store/iavl/tree_test.go
+@@ -3,19 +3,24 @@ package iavl
+ import (
+ 	"testing"
+ 
++	"cosmossdk.io/log"
++
+ 	dbm "github.com/cometbft/cometbft-db"
++	"github.com/cosmos/cosmos-sdk/store/wrapper"
+ 	"github.com/cosmos/iavl"
++	iavldb "github.com/cosmos/iavl/db"
+ 	"github.com/stretchr/testify/require"
+ )
+ 
+ func TestImmutableTreePanics(t *testing.T) {
+ 	t.Parallel()
+-	immTree := iavl.NewImmutableTree(dbm.NewMemDB(), 100, false)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	immTree := iavl.NewImmutableTree(iavldb.NewWrapper(db), 100, false, log.NewNopLogger())
+ 	it := &immutableTree{immTree}
+ 	require.Panics(t, func() { it.Set([]byte{}, []byte{}) })
+ 	require.Panics(t, func() { it.Remove([]byte{}) })
+-	require.Panics(t, func() { it.SaveVersion() })           // nolint:errcheck
+-	require.Panics(t, func() { it.DeleteVersion(int64(1)) }) // nolint:errcheck
++	require.Panics(t, func() { it.SaveVersion() })              // nolint:errcheck
++	require.Panics(t, func() { it.DeleteVersionsTo(int64(1)) }) // nolint:errcheck
+ 
+ 	val, err := it.GetVersioned(nil, 1)
+ 	require.Error(t, err)
+diff --git a/store/prefix/store_test.go b/store/prefix/store_test.go
+index d7b6559688144e3c7784c8f2fe251ef16724bb9c..abe6719fd2b21673b6e84a54f5834d98193d7b3d 100644
+--- a/store/prefix/store_test.go
++++ b/store/prefix/store_test.go
+@@ -4,12 +4,15 @@ import (
+ 	"crypto/rand"
+ 	"testing"
+ 
++	"cosmossdk.io/log"
+ 	"github.com/cosmos/cosmos-sdk/store/cachekv"
++	"github.com/cosmos/cosmos-sdk/store/wrapper"
+ 
+ 	dbm "github.com/cometbft/cometbft-db"
+ 	"github.com/stretchr/testify/require"
+ 
+ 	tiavl "github.com/cosmos/iavl"
++	iavldb "github.com/cosmos/iavl/db"
+ 
+ 	"github.com/cosmos/cosmos-sdk/store/dbadapter"
+ 	"github.com/cosmos/cosmos-sdk/store/gaskv"
+@@ -89,9 +92,8 @@ func testPrefixStore(t *testing.T, baseStore types.KVStore, prefix []byte) {
+ }
+ 
+ func TestIAVLStorePrefix(t *testing.T) {
+-	db := dbm.NewMemDB()
+-	tree, err := tiavl.NewMutableTree(db, cacheSize, false)
+-	require.NoError(t, err)
++	db := wrapper.NewCosmosDB(dbm.NewMemDB())
++	tree := tiavl.NewMutableTree(iavldb.NewWrapper(db), cacheSize, false, log.NewNopLogger())
+ 	iavlStore := iavl.UnsafeNewStore(tree)
+ 
+ 	testPrefixStore(t, iavlStore, []byte("test"))
+diff --git a/store/pruning/export_test.go b/store/pruning/export_test.go
+index 8c38778bf93db0e4282610554426aab1dda86345..676ff132ff9871faa04ab6bb5e996c19c9d4e7c0 100644
+--- a/store/pruning/export_test.go
++++ b/store/pruning/export_test.go
+@@ -1,11 +1,8 @@
+ package pruning
+ 
+ var (
+-	PruneHeightsKey         = pruneHeightsKey
+ 	PruneSnapshotHeightsKey = pruneSnapshotHeightsKey
+ 
+ 	Int64SliceToBytes          = int64SliceToBytes
+-	ListToBytes                = listToBytes
+-	LoadPruningHeights         = loadPruningHeights
+ 	LoadPruningSnapshotHeights = loadPruningSnapshotHeights
+ )
+diff --git a/store/pruning/manager.go b/store/pruning/manager.go
+index e159f909510a93a9010f6b1f8242874135290c76..adeb25eef208eb0e8330038c33abdaf3a136994e 100644
+--- a/store/pruning/manager.go
++++ b/store/pruning/manager.go
+@@ -1,9 +1,9 @@
+ package pruning
+ 
+ import (
+-	"container/list"
+ 	"encoding/binary"
+ 	"fmt"
++	"sort"
+ 	"sync"
+ 
+ 	dbm "github.com/cometbft/cometbft-db"
+@@ -20,17 +20,13 @@ type Manager struct {
+ 	logger           log.Logger
+ 	opts             types.PruningOptions
+ 	snapshotInterval uint64
+-	// Although pruneHeights happen in the same goroutine with the normal execution,
+-	// we sync access to them to avoid soundness issues in the future if concurrency pattern changes.
+-	pruneHeightsMx sync.Mutex
+-	pruneHeights   []int64
+ 	// Snapshots are taken in a separate goroutine from the regular execution
+ 	// and can be delivered asynchrounously via HandleHeightSnapshot.
+ 	// Therefore, we sync access to pruneSnapshotHeights with this mutex.
+-	pruneSnapshotHeightsMx sync.Mutex
++	pruneSnapshotHeightsMx sync.RWMutex
+ 	// These are the heights that are multiples of snapshotInterval and kept for state sync snapshots.
+ 	// The heights are added to this list to be pruned when a snapshot is complete.
+-	pruneSnapshotHeights *list.List
++	pruneSnapshotHeights []int64
+ }
+ 
+ // NegativeHeightsError is returned when a negative height is provided to the manager.
+@@ -45,7 +41,6 @@ func (e *NegativeHeightsError) Error() string {
+ }
+ 
+ var (
+-	pruneHeightsKey         = []byte("s/pruneheights")
+ 	pruneSnapshotHeightsKey = []byte("s/prunesnapshotheights")
+ )
+ 
+@@ -58,8 +53,7 @@ func NewManager(db dbm.DB, logger log.Logger) *Manager {
+ 		db:                   db,
+ 		logger:               logger,
+ 		opts:                 types.NewPruningOptions(types.PruningNothing),
+-		pruneHeights:         []int64{},
+-		pruneSnapshotHeights: list.New(),
++		pruneSnapshotHeights: []int64{0},
+ 	}
+ }
+ 
+@@ -73,89 +67,11 @@ func (m *Manager) GetOptions() types.PruningOptions {
+ 	return m.opts
+ }
+ 
+-// GetFlushAndResetPruningHeights returns all heights to be pruned during the next call to Prune().
+-// It also flushes and resets the pruning heights.
+-func (m *Manager) GetFlushAndResetPruningHeights() ([]int64, error) {
+-	if m.opts.GetPruningStrategy() == types.PruningNothing {
+-		return []int64{}, nil
+-	}
+-	m.pruneHeightsMx.Lock()
+-	defer m.pruneHeightsMx.Unlock()
+-
+-	// flush the updates to disk so that it is not lost if crash happens.
+-	if err := m.db.SetSync(pruneHeightsKey, int64SliceToBytes(m.pruneHeights)); err != nil {
+-		return nil, err
+-	}
+-
+-	// Return a copy to prevent data races.
+-	pruningHeights := make([]int64, len(m.pruneHeights))
+-	copy(pruningHeights, m.pruneHeights)
+-	m.pruneHeights = m.pruneHeights[:0]
+-
+-	return pruningHeights, nil
+-}
+-
+-// HandleHeight determines if previousHeight height needs to be kept for pruning at the right interval prescribed by
+-// the pruning strategy. Returns previousHeight, if it was kept to be pruned at the next call to Prune(), 0 otherwise.
+-// previousHeight must be greater than 0 for the handling to take effect since valid heights start at 1 and 0 represents
+-// the latest height. The latest height cannot be pruned. As a result, if previousHeight is less than or equal to 0, 0 is returned.
+-func (m *Manager) HandleHeight(previousHeight int64) int64 {
+-	if m.opts.GetPruningStrategy() == types.PruningNothing || previousHeight <= 0 {
+-		return 0
+-	}
+-
+-	defer func() {
+-		m.pruneHeightsMx.Lock()
+-		defer m.pruneHeightsMx.Unlock()
+-
+-		m.pruneSnapshotHeightsMx.Lock()
+-		defer m.pruneSnapshotHeightsMx.Unlock()
+-
+-		// move persisted snapshot heights to pruneHeights which
+-		// represent the heights to be pruned at the next pruning interval.
+-		var next *list.Element
+-		for e := m.pruneSnapshotHeights.Front(); e != nil; e = next {
+-			snHeight := e.Value.(int64)
+-			if snHeight < previousHeight-int64(m.opts.KeepRecent) {
+-				m.pruneHeights = append(m.pruneHeights, snHeight)
+-
+-				// We must get next before removing to be able to continue iterating.
+-				next = e.Next()
+-				m.pruneSnapshotHeights.Remove(e)
+-			} else {
+-				next = e.Next()
+-			}
+-		}
+-
+-		// flush the updates to disk so that they are not lost if crash happens.
+-		if err := m.db.SetSync(pruneHeightsKey, int64SliceToBytes(m.pruneHeights)); err != nil {
+-			panic(err)
+-		}
+-	}()
+-
+-	if int64(m.opts.KeepRecent) < previousHeight {
+-		pruneHeight := previousHeight - int64(m.opts.KeepRecent)
+-		// We consider this height to be pruned iff:
+-		//
+-		// - snapshotInterval is zero as that means that all heights should be pruned.
+-		// - snapshotInterval % (height - KeepRecent) != 0 as that means the height is not
+-		// a 'snapshot' height.
+-		if m.snapshotInterval == 0 || pruneHeight%int64(m.snapshotInterval) != 0 {
+-			m.pruneHeightsMx.Lock()
+-			defer m.pruneHeightsMx.Unlock()
+-
+-			m.pruneHeights = append(m.pruneHeights, pruneHeight)
+-			return pruneHeight
+-		}
+-	}
+-	return 0
+-}
+-
+-// HandleHeightSnapshot persists the snapshot height to be pruned at the next appropriate
+-// height defined by the pruning strategy. Flushes the update to disk and panics if the flush fails
+-// The input height must be greater than 0 and pruning strategy any but pruning nothing.
+-// If one of these conditions is not met, this function does nothing.
+-func (m *Manager) HandleHeightSnapshot(height int64) {
++// HandleSnapshotHeight persists the snapshot height to be pruned at the next appropriate
++// height defined by the pruning strategy. It flushes the update to disk and panics if the flush fails.
++// The input height must be greater than 0, and the pruning strategy must not be set to pruning nothing.
++// If either of these conditions is not met, this function does nothing.
++func (m *Manager) HandleSnapshotHeight(height int64) {
+ 	if m.opts.GetPruningStrategy() == types.PruningNothing || height <= 0 {
+ 		return
+ 	}
+@@ -163,11 +79,19 @@ func (m *Manager) HandleHeightSnapshot(height int64) {
+ 	m.pruneSnapshotHeightsMx.Lock()
+ 	defer m.pruneSnapshotHeightsMx.Unlock()
+ 
+-	m.logger.Debug("HandleHeightSnapshot", "height", height)
+-	m.pruneSnapshotHeights.PushBack(height)
++	m.logger.Debug("HandleSnapshotHeight", "height", height)
++	m.pruneSnapshotHeights = append(m.pruneSnapshotHeights, height)
++	sort.Slice(m.pruneSnapshotHeights, func(i, j int) bool { return m.pruneSnapshotHeights[i] < m.pruneSnapshotHeights[j] })
++	k := 1
++	for ; k < len(m.pruneSnapshotHeights); k++ {
++		if m.pruneSnapshotHeights[k] != m.pruneSnapshotHeights[k-1]+int64(m.snapshotInterval) {
++			break
++		}
++	}
++	m.pruneSnapshotHeights = m.pruneSnapshotHeights[k-1:]
+ 
+ 	// flush the updates to disk so that they are not lost if crash happens.
+-	if err := m.db.SetSync(pruneSnapshotHeightsKey, listToBytes(m.pruneSnapshotHeights)); err != nil {
++	if err := m.db.SetSync(pruneSnapshotHeightsKey, int64SliceToBytes(m.pruneSnapshotHeights)); err != nil {
+ 		panic(err)
+ 	}
+ }
+@@ -177,83 +101,81 @@ func (m *Manager) SetSnapshotInterval(snapshotInterval uint64) {
+ 	m.snapshotInterval = snapshotInterval
+ }
+ 
+-// ShouldPruneAtHeight return true if the given height should be pruned, false otherwise
+-func (m *Manager) ShouldPruneAtHeight(height int64) bool {
+-	return m.opts.Interval > 0 && m.opts.GetPruningStrategy() != types.PruningNothing && height%int64(m.opts.Interval) == 0
+-}
+-
+-// LoadPruningHeights loads the pruning heights from the database as a crash recovery.
+-func (m *Manager) LoadPruningHeights(db dbm.DB) error {
++// GetPruningHeight returns the height which can prune upto if it is able to prune at the given height.
++func (m *Manager) GetPruningHeight(height int64) int64 {
+ 	if m.opts.GetPruningStrategy() == types.PruningNothing {
+-		return nil
++		return 0
+ 	}
+-	loadedPruneHeights, err := loadPruningHeights(db)
+-	if err != nil {
+-		return err
++	if m.opts.Interval <= 0 {
++		return 0
+ 	}
+ 
+-	if len(loadedPruneHeights) > 0 {
+-		m.pruneHeightsMx.Lock()
+-		defer m.pruneHeightsMx.Unlock()
+-		m.pruneHeights = loadedPruneHeights
++	if height%int64(m.opts.Interval) != 0 || height <= int64(m.opts.KeepRecent) {
++		return 0
+ 	}
+ 
+-	loadedPruneSnapshotHeights, err := loadPruningSnapshotHeights(db)
+-	if err != nil {
+-		return err
++	// Consider the snapshot height
++	pruneHeight := height - 1 - int64(m.opts.KeepRecent) // we should keep the current height at least
++
++	m.pruneSnapshotHeightsMx.RLock()
++	defer m.pruneSnapshotHeightsMx.RUnlock()
++
++	// snapshotInterval is zero, indicating that all heights can be pruned
++	if m.snapshotInterval <= 0 {
++		return pruneHeight
+ 	}
+ 
+-	if loadedPruneSnapshotHeights.Len() > 0 {
+-		m.pruneSnapshotHeightsMx.Lock()
+-		defer m.pruneSnapshotHeightsMx.Unlock()
+-		m.pruneSnapshotHeights = loadedPruneSnapshotHeights
++	if len(m.pruneSnapshotHeights) == 0 { // the length should be greater than zero
++		return 0
+ 	}
+ 
+-	return nil
++	// the snapshot `m.pruneSnapshotHeights[0]` is already operated,
++	// so we can prune upto `m.pruneSnapshotHeights[0] + int64(m.snapshotInterval) - 1`
++	snHeight := m.pruneSnapshotHeights[0] + int64(m.snapshotInterval) - 1
++	if snHeight < pruneHeight {
++		return snHeight
++	}
++	return pruneHeight
+ }
+ 
+-func loadPruningHeights(db dbm.DB) ([]int64, error) {
+-	bz, err := db.Get(pruneHeightsKey)
+-	if err != nil {
+-		return nil, fmt.Errorf("failed to get pruned heights: %w", err)
+-	}
+-	if len(bz) == 0 {
+-		return []int64{}, nil
++// LoadSnapshotHeights loads the snapshot heights from the database as a crash recovery.
++func (m *Manager) LoadSnapshotHeights(db dbm.DB) error {
++	if m.opts.GetPruningStrategy() == types.PruningNothing {
++		return nil
+ 	}
+ 
+-	prunedHeights := make([]int64, len(bz)/8)
+-	i, offset := 0, 0
+-	for offset < len(bz) {
+-		h := int64(binary.BigEndian.Uint64(bz[offset : offset+8]))
+-		if h < 0 {
+-			return []int64{}, &NegativeHeightsError{Height: h}
+-		}
++	loadedPruneSnapshotHeights, err := loadPruningSnapshotHeights(db)
++	if err != nil {
++		return err
++	}
+ 
+-		prunedHeights[i] = h
+-		i++
+-		offset += 8
++	if len(loadedPruneSnapshotHeights) > 0 {
++		m.pruneSnapshotHeightsMx.Lock()
++		defer m.pruneSnapshotHeightsMx.Unlock()
++		m.pruneSnapshotHeights = loadedPruneSnapshotHeights
+ 	}
+ 
+-	return prunedHeights, nil
++	return nil
+ }
+ 
+-func loadPruningSnapshotHeights(db dbm.DB) (*list.List, error) {
++func loadPruningSnapshotHeights(db dbm.DB) ([]int64, error) {
+ 	bz, err := db.Get(pruneSnapshotHeightsKey)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("failed to get post-snapshot pruned heights: %w", err)
+ 	}
+-	pruneSnapshotHeights := list.New()
++
+ 	if len(bz) == 0 {
+-		return pruneSnapshotHeights, nil
++		return []int64{}, nil
+ 	}
+ 
++	pruneSnapshotHeights := make([]int64, len(bz)/8)
+ 	i, offset := 0, 0
+ 	for offset < len(bz) {
+ 		h := int64(binary.BigEndian.Uint64(bz[offset : offset+8]))
+ 		if h < 0 {
+ 			return nil, &NegativeHeightsError{Height: h}
+ 		}
+-		pruneSnapshotHeights.PushBack(h)
++		pruneSnapshotHeights[i] = h
+ 		i++
+ 		offset += 8
+ 	}
+@@ -270,13 +192,3 @@ func int64SliceToBytes(slice []int64) []byte {
+ 	}
+ 	return bz
+ }
+-
+-func listToBytes(list *list.List) []byte {
+-	bz := make([]byte, 0, list.Len()*8)
+-	for e := list.Front(); e != nil; e = e.Next() {
+-		buf := make([]byte, 8)
+-		binary.BigEndian.PutUint64(buf, uint64(e.Value.(int64)))
+-		bz = append(bz, buf...)
+-	}
+-	return bz
+-}
+diff --git a/store/pruning/manager_test.go b/store/pruning/manager_test.go
+index f7f71b9cfe4a79e60da5e8824c3dd77bcec8ddaf..8618a762b504cf440f46aa7ab4df2adbb71fefdf 100644
+--- a/store/pruning/manager_test.go
++++ b/store/pruning/manager_test.go
+@@ -1,7 +1,6 @@
+ package pruning_test
+ 
+ import (
+-	"container/list"
+ 	"errors"
+ 	"fmt"
+ 	"testing"
+@@ -22,9 +21,6 @@ func TestNewManager(t *testing.T) {
+ 	manager := pruning.NewManager(db.NewMemDB(), log.NewNopLogger())
+ 
+ 	require.NotNil(t, manager)
+-	heights, err := manager.GetFlushAndResetPruningHeights()
+-	require.NoError(t, err)
+-	require.NotNil(t, heights)
+ 	require.Equal(t, types.PruningNothing, manager.GetOptions().GetPruningStrategy())
+ }
+ 
+@@ -79,12 +75,14 @@ func TestStrategies(t *testing.T) {
+ 		},
+ 	}
+ 
+-	manager := pruning.NewManager(db.NewMemDB(), log.NewNopLogger())
+-
+-	require.NotNil(t, manager)
+-
+ 	for name, tc := range testcases {
++		tc := tc // Local copy to avoid shadowing.
+ 		t.Run(name, func(t *testing.T) {
++			t.Parallel()
++
++			manager := pruning.NewManager(db.NewMemDB(), log.NewNopLogger())
++			require.NotNil(t, manager)
++
+ 			curStrategy := tc.strategy
+ 			manager.SetSnapshotInterval(tc.snapshotInterval)
+ 
+@@ -110,86 +108,82 @@ func TestStrategies(t *testing.T) {
+ 			require.Equal(t, tc.strategy, manager.GetOptions())
+ 
+ 			curKeepRecent := curStrategy.KeepRecent
+-			curInterval := curStrategy.Interval
++			snHeight := int64(tc.snapshotInterval - 1)
+ 
+ 			for curHeight := int64(0); curHeight < 110000; curHeight++ {
+-				handleHeightActual := manager.HandleHeight(curHeight)
+-				shouldPruneAtHeightActual := manager.ShouldPruneAtHeight(curHeight)
++				if tc.snapshotInterval != 0 {
++					if curHeight > int64(tc.snapshotInterval) && curHeight%int64(tc.snapshotInterval) == int64(tc.snapshotInterval)-1 {
++						manager.HandleSnapshotHeight(curHeight - int64(tc.snapshotInterval) + 1)
++						snHeight = curHeight
++					}
++				}
+ 
+-				curPruningHeihts, err := manager.GetFlushAndResetPruningHeights()
+-				require.Nil(t, err)
++				pruningHeightActual := manager.GetPruningHeight(curHeight)
+ 
+ 				curHeightStr := fmt.Sprintf("height: %d", curHeight)
+ 
+ 				switch curStrategy.GetPruningStrategy() {
+ 				case types.PruningNothing:
+-					require.Equal(t, int64(0), handleHeightActual, curHeightStr)
+-					require.False(t, shouldPruneAtHeightActual, curHeightStr)
+-
+-					heights, err := manager.GetFlushAndResetPruningHeights()
+-					require.NoError(t, err)
+-					require.Equal(t, 0, len(heights))
++					require.Equal(t, int64(0), pruningHeightActual, curHeightStr)
+ 				default:
+-					if curHeight > int64(curKeepRecent) && (tc.snapshotInterval != 0 && (curHeight-int64(curKeepRecent))%int64(tc.snapshotInterval) != 0 || tc.snapshotInterval == 0) {
+-						expectedHeight := curHeight - int64(curKeepRecent)
+-						require.Equal(t, curHeight-int64(curKeepRecent), handleHeightActual, curHeightStr)
+-
+-						require.Contains(t, curPruningHeihts, expectedHeight, curHeightStr)
++					if curHeight > int64(curKeepRecent) && curHeight%int64(curStrategy.Interval) == 0 {
++						pruningHeightExpected := curHeight - int64(curKeepRecent) - 1
++						if tc.snapshotInterval > 0 && snHeight < pruningHeightExpected {
++							pruningHeightExpected = snHeight
++						}
++						require.Equal(t, pruningHeightExpected, pruningHeightActual, curHeightStr)
+ 					} else {
+-						require.Equal(t, int64(0), handleHeightActual, curHeightStr)
+-
+-						heights, err := manager.GetFlushAndResetPruningHeights()
+-						require.NoError(t, err)
+-						require.Equal(t, 0, len(heights))
++						require.Equal(t, int64(0), pruningHeightActual, curHeightStr)
+ 					}
+-					require.Equal(t, curHeight%int64(curInterval) == 0, shouldPruneAtHeightActual, curHeightStr)
+ 				}
+-				heights, err := manager.GetFlushAndResetPruningHeights()
+-				require.NoError(t, err)
+-				require.Equal(t, 0, len(heights))
+ 			}
+ 		})
+ 	}
+ }
+ 
+-func TestHandleHeight_Inputs(t *testing.T) {
+-	var keepRecent int64 = int64(types.NewPruningOptions(types.PruningEverything).KeepRecent)
++func TestPruningHeight_Inputs(t *testing.T) {
++	keepRecent := int64(types.NewPruningOptions(types.PruningEverything).KeepRecent)
++	interval := int64(types.NewPruningOptions(types.PruningEverything).Interval)
+ 
+ 	testcases := map[string]struct {
+-		height          int64
+-		expectedResult  int64
+-		strategy        types.PruningStrategy
+-		expectedHeights []int64
++		height         int64
++		expectedResult int64
++		strategy       types.PruningStrategy
+ 	}{
+-		"previousHeight is negative - prune everything - invalid previousHeight": {
++		"currentHeight is negative - prune everything - invalid currentHeight": {
+ 			-1,
+ 			0,
+ 			types.PruningEverything,
+-			[]int64{},
+ 		},
+-		"previousHeight is  zero - prune everything - invalid previousHeight": {
++		"currentHeight is zero - prune everything - invalid currentHeight": {
+ 			0,
+ 			0,
+ 			types.PruningEverything,
+-			[]int64{},
+ 		},
+-		"previousHeight is positive but within keep recent- prune everything - not kept": {
++		"currentHeight is positive but within keep recent- prune everything - not kept": {
+ 			keepRecent,
+ 			0,
+ 			types.PruningEverything,
+-			[]int64{},
+ 		},
+-		"previousHeight is positive and greater than keep recent - kept": {
++		"currentHeight is positive and equal to keep recent+1 - no kept": {
+ 			keepRecent + 1,
+-			keepRecent + 1 - keepRecent,
++			0,
++			types.PruningEverything,
++		},
++		"currentHeight is positive and greater than keep recent+1 but not multiple of interval - no kept": {
++			keepRecent + 2,
++			0,
++			types.PruningEverything,
++		},
++		"currentHeight is positive and greater than keep recent+1 and multiple of interval - kept": {
++			interval,
++			interval - keepRecent - 1,
+ 			types.PruningEverything,
+-			[]int64{keepRecent + 1 - keepRecent},
+ 		},
+ 		"pruning nothing, previousHeight is positive and greater than keep recent - not kept": {
+ 			keepRecent + 1,
+ 			0,
+ 			types.PruningNothing,
+-			[]int64{},
+ 		},
+ 	}
+ 
+@@ -199,113 +193,8 @@ func TestHandleHeight_Inputs(t *testing.T) {
+ 			require.NotNil(t, manager)
+ 			manager.SetOptions(types.NewPruningOptions(tc.strategy))
+ 
+-			handleHeightActual := manager.HandleHeight(tc.height)
+-			require.Equal(t, tc.expectedResult, handleHeightActual)
+-
+-			actualHeights, err := manager.GetFlushAndResetPruningHeights()
+-			require.NoError(t, err)
+-			require.Equal(t, len(tc.expectedHeights), len(actualHeights))
+-			require.Equal(t, tc.expectedHeights, actualHeights)
+-		})
+-	}
+-}
+-
+-func TestHandleHeight_FlushLoadFromDisk(t *testing.T) {
+-	testcases := map[string]struct {
+-		previousHeight                   int64
+-		keepRecent                       uint64
+-		snapshotInterval                 uint64
+-		movedSnapshotHeights             []int64
+-		expectedHandleHeightResult       int64
+-		expectedLoadPruningHeightsResult error
+-		expectedLoadedHeights            []int64
+-	}{
+-		"simple flush occurs": {
+-			previousHeight:                   11,
+-			keepRecent:                       10,
+-			snapshotInterval:                 0,
+-			movedSnapshotHeights:             []int64{},
+-			expectedHandleHeightResult:       11 - 10,
+-			expectedLoadPruningHeightsResult: nil,
+-			expectedLoadedHeights:            []int64{11 - 10},
+-		},
+-		"previous height <= keep recent - no update and no flush": {
+-			previousHeight:                   9,
+-			keepRecent:                       10,
+-			snapshotInterval:                 0,
+-			movedSnapshotHeights:             []int64{},
+-			expectedHandleHeightResult:       0,
+-			expectedLoadPruningHeightsResult: nil,
+-			expectedLoadedHeights:            []int64{},
+-		},
+-		"previous height alligns with snapshot interval - no update and no flush": {
+-			previousHeight:                   12,
+-			keepRecent:                       10,
+-			snapshotInterval:                 2,
+-			movedSnapshotHeights:             []int64{},
+-			expectedHandleHeightResult:       0,
+-			expectedLoadPruningHeightsResult: nil,
+-			expectedLoadedHeights:            []int64{},
+-		},
+-		"previous height does not align with snapshot interval - flush": {
+-			previousHeight:                   12,
+-			keepRecent:                       10,
+-			snapshotInterval:                 3,
+-			movedSnapshotHeights:             []int64{},
+-			expectedHandleHeightResult:       2,
+-			expectedLoadPruningHeightsResult: nil,
+-			expectedLoadedHeights:            []int64{2},
+-		},
+-		"moved snapshot heights - flushed": {
+-			previousHeight:                   32,
+-			keepRecent:                       10,
+-			snapshotInterval:                 5,
+-			movedSnapshotHeights:             []int64{15, 20, 25},
+-			expectedHandleHeightResult:       22,
+-			expectedLoadPruningHeightsResult: nil,
+-			expectedLoadedHeights:            []int64{15, 20, 22},
+-		},
+-		"previous height alligns with snapshot interval - no update but flush snapshot heights": {
+-			previousHeight:                   30,
+-			keepRecent:                       10,
+-			snapshotInterval:                 5,
+-			movedSnapshotHeights:             []int64{15, 20, 25},
+-			expectedHandleHeightResult:       0,
+-			expectedLoadPruningHeightsResult: nil,
+-			expectedLoadedHeights:            []int64{15},
+-		},
+-	}
+-
+-	for name, tc := range testcases {
+-		t.Run(name, func(t *testing.T) {
+-			// Setup
+-			db := db.NewMemDB()
+-			manager := pruning.NewManager(db, log.NewNopLogger())
+-			require.NotNil(t, manager)
+-
+-			manager.SetSnapshotInterval(tc.snapshotInterval)
+-			manager.SetOptions(types.NewCustomPruningOptions(uint64(tc.keepRecent), uint64(10)))
+-
+-			for _, snapshotHeight := range tc.movedSnapshotHeights {
+-				manager.HandleHeightSnapshot(snapshotHeight)
+-			}
+-
+-			// Test HandleHeight and flush
+-			handleHeightActual := manager.HandleHeight(tc.previousHeight)
+-			require.Equal(t, tc.expectedHandleHeightResult, handleHeightActual)
+-
+-			loadedPruneHeights, err := pruning.LoadPruningHeights(db)
+-			require.NoError(t, err)
+-			require.Equal(t, len(loadedPruneHeights), len(loadedPruneHeights))
+-
+-			// Test load back
+-			err = manager.LoadPruningHeights(db)
+-			require.NoError(t, err)
+-
+-			heights, err := manager.GetFlushAndResetPruningHeights()
+-			require.NoError(t, err)
+-			require.Equal(t, len(tc.expectedLoadedHeights), len(heights))
+-			require.ElementsMatch(t, tc.expectedLoadedHeights, heights)
++			pruningHeightActual := manager.GetPruningHeight(tc.height)
++			require.Equal(t, tc.expectedResult, pruningHeightActual)
+ 		})
+ 	}
+ }
+@@ -328,11 +217,11 @@ func TestHandleHeight_DbErr_Panic(t *testing.T) {
+ 		}
+ 	}()
+ 
+-	manager.HandleHeight(10)
++	manager.HandleSnapshotHeight(10)
+ }
+ 
+-func TestHandleHeightSnapshot_FlushLoadFromDisk(t *testing.T) {
+-	loadedHeightsMirror := []int64{}
++func TestHandleSnapshotHeight_LoadFromDisk(t *testing.T) {
++	snapshotInterval := uint64(10)
+ 
+ 	// Setup
+ 	db := db.NewMemDB()
+@@ -341,96 +230,29 @@ func TestHandleHeightSnapshot_FlushLoadFromDisk(t *testing.T) {
+ 
+ 	manager.SetOptions(types.NewPruningOptions(types.PruningEverything))
+ 
++	manager.SetSnapshotInterval(snapshotInterval)
++
++	expected := 0
++
+ 	for snapshotHeight := int64(-1); snapshotHeight < 100; snapshotHeight++ {
+-		// Test flush
+-		manager.HandleHeightSnapshot(snapshotHeight)
++		snapshotHeightStr := fmt.Sprintf("snaphost height: %d", snapshotHeight)
++		if snapshotHeight > int64(snapshotInterval) && snapshotHeight%int64(snapshotInterval) == 1 {
+ 
+-		// Post test
+-		if snapshotHeight > 0 {
+-			loadedHeightsMirror = append(loadedHeightsMirror, snapshotHeight)
++			// Test flush
++			manager.HandleSnapshotHeight(snapshotHeight - 1)
++			expected = 1
+ 		}
+-
+ 		loadedSnapshotHeights, err := pruning.LoadPruningSnapshotHeights(db)
+ 		require.NoError(t, err)
+-		require.Equal(t, len(loadedHeightsMirror), loadedSnapshotHeights.Len())
++		require.Equal(t, expected, len(loadedSnapshotHeights), snapshotHeightStr)
+ 
+ 		// Test load back
+-		err = manager.LoadPruningHeights(db)
++		err = manager.LoadSnapshotHeights(db)
+ 		require.NoError(t, err)
+ 
+ 		loadedSnapshotHeights, err = pruning.LoadPruningSnapshotHeights(db)
+ 		require.NoError(t, err)
+-		require.Equal(t, len(loadedHeightsMirror), loadedSnapshotHeights.Len())
+-	}
+-}
+-
+-func TestHandleHeightSnapshot_DbErr_Panic(t *testing.T) {
+-	ctrl := gomock.NewController(t)
+-
+-	// Setup
+-	dbMock := mock.NewMockDB(ctrl)
+-
+-	dbMock.EXPECT().SetSync(gomock.Any(), gomock.Any()).Return(errors.New(dbErr)).Times(1)
+-
+-	manager := pruning.NewManager(dbMock, log.NewNopLogger())
+-	manager.SetOptions(types.NewPruningOptions(types.PruningEverything))
+-	require.NotNil(t, manager)
+-
+-	defer func() {
+-		if r := recover(); r == nil {
+-			t.Fail()
+-		}
+-	}()
+-
+-	manager.HandleHeightSnapshot(10)
+-}
+-
+-func TestFlushLoad(t *testing.T) {
+-	db := db.NewMemDB()
+-	manager := pruning.NewManager(db, log.NewNopLogger())
+-	require.NotNil(t, manager)
+-
+-	curStrategy := types.NewCustomPruningOptions(100, 15)
+-
+-	snapshotInterval := uint64(10)
+-	manager.SetSnapshotInterval(snapshotInterval)
+-
+-	manager.SetOptions(curStrategy)
+-	require.Equal(t, curStrategy, manager.GetOptions())
+-
+-	keepRecent := curStrategy.KeepRecent
+-
+-	heightsToPruneMirror := make([]int64, 0)
+-
+-	for curHeight := int64(0); curHeight < 1000; curHeight++ {
+-		handleHeightActual := manager.HandleHeight(curHeight)
+-
+-		curHeightStr := fmt.Sprintf("height: %d", curHeight)
+-
+-		if curHeight > int64(keepRecent) && (snapshotInterval != 0 && (curHeight-int64(keepRecent))%int64(snapshotInterval) != 0 || snapshotInterval == 0) {
+-			expectedHandleHeight := curHeight - int64(keepRecent)
+-			require.Equal(t, expectedHandleHeight, handleHeightActual, curHeightStr)
+-			heightsToPruneMirror = append(heightsToPruneMirror, expectedHandleHeight)
+-		} else {
+-			require.Equal(t, int64(0), handleHeightActual, curHeightStr)
+-		}
+-
+-		if manager.ShouldPruneAtHeight(curHeight) && curHeight > int64(keepRecent) {
+-			actualHeights, err := manager.GetFlushAndResetPruningHeights()
+-			require.NoError(t, err)
+-			require.Equal(t, len(heightsToPruneMirror), len(actualHeights))
+-			require.Equal(t, heightsToPruneMirror, actualHeights)
+-
+-			err = manager.LoadPruningHeights(db)
+-			require.NoError(t, err)
+-
+-			actualHeights, err = manager.GetFlushAndResetPruningHeights()
+-			require.NoError(t, err)
+-			require.Equal(t, len(heightsToPruneMirror), len(actualHeights))
+-			require.Equal(t, heightsToPruneMirror, actualHeights)
+-
+-			heightsToPruneMirror = make([]int64, 0)
+-		}
++		require.Equal(t, expected, len(loadedSnapshotHeights), snapshotHeightStr)
+ 	}
+ }
+ 
+@@ -445,43 +267,18 @@ func TestLoadPruningHeights(t *testing.T) {
+ 	manager.SetOptions(types.NewPruningOptions(types.PruningDefault))
+ 
+ 	testcases := map[string]struct {
+-		flushedPruningHeights            []int64
+-		getFlushedPruningSnapshotHeights func() *list.List
++		getFlushedPruningSnapshotHeights func() []int64
+ 		expectedResult                   error
+ 	}{
+-		"negative pruningHeight - error": {
+-			flushedPruningHeights: []int64{10, 0, -1},
+-			expectedResult:        &pruning.NegativeHeightsError{Height: -1},
+-		},
+ 		"negative snapshotPruningHeight - error": {
+-			getFlushedPruningSnapshotHeights: func() *list.List {
+-				l := list.New()
+-				l.PushBack(int64(5))
+-				l.PushBack(int64(-2))
+-				l.PushBack(int64(3))
+-				return l
++			getFlushedPruningSnapshotHeights: func() []int64 {
++				return []int64{5, -2, 3}
+ 			},
+ 			expectedResult: &pruning.NegativeHeightsError{Height: -2},
+ 		},
+-		"both have negative - pruningHeight error": {
+-			flushedPruningHeights: []int64{10, 0, -1},
+-			getFlushedPruningSnapshotHeights: func() *list.List {
+-				l := list.New()
+-				l.PushBack(int64(5))
+-				l.PushBack(int64(-2))
+-				l.PushBack(int64(3))
+-				return l
+-			},
+-			expectedResult: &pruning.NegativeHeightsError{Height: -1},
+-		},
+-		"both non-negative - success": {
+-			flushedPruningHeights: []int64{10, 0, 3},
+-			getFlushedPruningSnapshotHeights: func() *list.List {
+-				l := list.New()
+-				l.PushBack(int64(5))
+-				l.PushBack(int64(0))
+-				l.PushBack(int64(3))
+-				return l
++		"non-negative - success": {
++			getFlushedPruningSnapshotHeights: func() []int64 {
++				return []int64{5, 0, 3}
+ 			},
+ 		},
+ 	}
+@@ -489,44 +286,23 @@ func TestLoadPruningHeights(t *testing.T) {
+ 	for name, tc := range testcases {
+ 		t.Run(name, func(t *testing.T) {
+ 			db := db.NewMemDB()
+-			if tc.flushedPruningHeights != nil {
+-				err = db.Set(pruning.PruneHeightsKey, pruning.Int64SliceToBytes(tc.flushedPruningHeights))
+-				require.NoError(t, err)
+-			}
+ 
+ 			if tc.getFlushedPruningSnapshotHeights != nil {
+-				err = db.Set(pruning.PruneSnapshotHeightsKey, pruning.ListToBytes(tc.getFlushedPruningSnapshotHeights()))
++				err = db.Set(pruning.PruneSnapshotHeightsKey, pruning.Int64SliceToBytes(tc.getFlushedPruningSnapshotHeights()))
+ 				require.NoError(t, err)
+ 			}
+ 
+-			err = manager.LoadPruningHeights(db)
++			err = manager.LoadSnapshotHeights(db)
+ 			require.Equal(t, tc.expectedResult, err)
+ 		})
+ 	}
+ }
+ 
+-func TestLoadPruningHeights_PruneNothing(t *testing.T) {
++func TestLoadSnapshotHeights_PruneNothing(t *testing.T) {
+ 	manager := pruning.NewManager(db.NewMemDB(), log.NewNopLogger())
+ 	require.NotNil(t, manager)
+ 
+ 	manager.SetOptions(types.NewPruningOptions(types.PruningNothing))
+ 
+-	require.Nil(t, manager.LoadPruningHeights(db.NewMemDB()))
+-}
+-
+-func TestGetFlushAndResetPruningHeights_DbErr_Panic(t *testing.T) {
+-	ctrl := gomock.NewController(t)
+-
+-	// Setup
+-	dbMock := mock.NewMockDB(ctrl)
+-
+-	dbMock.EXPECT().SetSync(gomock.Any(), gomock.Any()).Return(errors.New(dbErr)).Times(1)
+-
+-	manager := pruning.NewManager(dbMock, log.NewNopLogger())
+-	manager.SetOptions(types.NewPruningOptions(types.PruningEverything))
+-	require.NotNil(t, manager)
+-
+-	heights, err := manager.GetFlushAndResetPruningHeights()
+-	require.Error(t, err)
+-	require.Nil(t, heights)
++	require.Nil(t, manager.LoadSnapshotHeights(db.NewMemDB()))
+ }
+diff --git a/store/rootmulti/store.go b/store/rootmulti/store.go
+index bebd6cd1af9ac064b2d58123f4c11926d3a61945..191bbbba2b36a3e3db8ec21e75bf9ff494afb409 100644
+--- a/store/rootmulti/store.go
++++ b/store/rootmulti/store.go
+@@ -288,7 +288,7 @@ func (rs *Store) loadVersion(ver int64, upgrades *types.StoreUpgrades) error {
+ 	rs.stores = newStores
+ 
+ 	// load any pruned heights we missed from disk to be pruned on the next run
+-	if err := rs.pruningManager.LoadPruningHeights(rs.db); err != nil {
++	if err := rs.pruningManager.LoadSnapshotHeights(rs.db); err != nil {
+ 		return err
+ 	}
+ 
+@@ -339,7 +339,7 @@ func moveKVStoreData(oldDB types.KVStore, newDB types.KVStore) error {
+ // If other strategy, this height is persisted until it is
+ // less than <current height> - KeepRecent and <current height> % Interval == 0
+ func (rs *Store) PruneSnapshotHeight(height int64) {
+-	rs.pruningManager.HandleHeightSnapshot(height)
++	rs.pruningManager.HandleSnapshotHeight(height)
+ }
+ 
+ // SetInterBlockCache sets the Store's internal inter-block (persistent) cache.
+@@ -594,38 +594,19 @@ func (rs *Store) GetKVStore(key types.StoreKey) types.KVStore {
+ }
+ 
+ func (rs *Store) handlePruning(version int64) error {
+-	rs.pruningManager.HandleHeight(version - 1) // we should never prune the current version.
+-	if !rs.pruningManager.ShouldPruneAtHeight(version) {
+-		return nil
+-	}
+-	rs.logger.Info("prune start", "height", version)
++	pruneHeight := rs.pruningManager.GetPruningHeight(version)
+ 	defer rs.logger.Info("prune end", "height", version)
+-	return rs.PruneStores(true, nil)
++	return rs.PruneStores(pruneHeight)
+ }
+ 
+-// PruneStores prunes the specific heights of the multi store.
+-// If clearPruningManager is true, the pruning manager will return the pruning heights,
+-// and they are appended to the pruningHeights to be pruned.
+-func (rs *Store) PruneStores(clearPruningManager bool, pruningHeights []int64) (err error) {
+-	if clearPruningManager {
+-		heights, err := rs.pruningManager.GetFlushAndResetPruningHeights()
+-		if err != nil {
+-			return err
+-		}
+-
+-		if len(heights) == 0 {
+-			rs.logger.Debug("no heights to be pruned from pruning manager")
+-		}
+-
+-		pruningHeights = append(pruningHeights, heights...)
+-	}
+-
+-	if len(pruningHeights) == 0 {
+-		rs.logger.Debug("no heights need to be pruned")
++// PruneStores prunes all history up to the specific height of the multi store.
++func (rs *Store) PruneStores(pruningHeight int64) (err error) {
++	if pruningHeight <= 0 {
++		rs.logger.Debug("pruning skipped, height is less than or equal to 0")
+ 		return nil
+ 	}
+ 
+-	rs.logger.Debug("pruning store", "heights", pruningHeights)
++	rs.logger.Debug("pruning store", "height", pruningHeight)
+ 
+ 	for key, store := range rs.stores {
+ 		rs.logger.Debug("pruning store", "key", key) // Also log store.name (a private variable)?
+@@ -638,7 +619,7 @@ func (rs *Store) PruneStores(clearPruningManager bool, pruningHeights []int64) (
+ 
+ 		store = rs.GetCommitKVStore(key)
+ 
+-		err := store.(*iavl.Store).DeleteVersions(pruningHeights...)
++		err := store.(*iavl.Store).DeleteVersionsTo(pruningHeight)
+ 		if err == nil {
+ 			continue
+ 		}
+@@ -1011,6 +992,68 @@ func (rs *Store) buildCommitInfo(version int64) *types.CommitInfo {
+ 	}
+ }
+ 
++// DeleteLatestVersion finds a store with the given key name and deletes its latest version.
++// The store is deregistered from the rootmulti store. Calls to buildCommitInfo will not include it.
++// For stores with IAVL types, the deletion is written to the disk.
++// This is a destructive operation to be used with caution.
++// The reason it was added was to allow for rollbacks of upgrades that add modules.
++// Stores that do not exist in the version prior to upgrade can be forcibly deleted
++// before calling Rollback()
++func (rs *Store) DeleteLatestVersion(keyName string) error {
++	ver := GetLatestVersion(rs.db)
++	if ver == 0 {
++		return fmt.Errorf("unable to delete KVStore with key name %s, latest version is 0", keyName)
++	}
++
++	// Find the store key with the provided name
++	var key types.StoreKey = nil
++	for k := range rs.storesParams {
++		if k.Name() == keyName {
++			key = k
++			break
++		}
++	}
++	if key == nil {
++		return fmt.Errorf("no store found with key name %s", keyName)
++	}
++
++	// Get the KVStore for that key
++	cInfo, err := rs.GetCommitInfo(ver)
++	if err != nil {
++		return err
++	}
++	infos := make(map[string]types.StoreInfo)
++	for _, storeInfo := range cInfo.StoreInfos {
++		infos[storeInfo.Name] = storeInfo
++	}
++	commitID := rs.getCommitID(infos, key.Name())
++	store, err := rs.loadCommitStoreFromParams(key, commitID, rs.storesParams[key])
++	if err != nil {
++		return errors.Wrap(err, "failed to load store")
++	}
++
++	rs.logger.Debug("deleting KVStore", "key", key.Name(), "latest version", ver)
++
++	// for IAVL stores, commit the deletion of the latest version to disk.
++	if store.GetStoreType() == types.StoreTypeIAVL {
++		// unwrap the caching layer
++		store = rs.GetCommitKVStore(key)
++		if err := store.(*iavl.Store).DeleteVersionsFrom(ver); err != nil {
++			return errors.Wrapf(err, "failed to delete versions %d onwards of %s store", ver, key.Name())
++		}
++	}
++
++	// deregister store from the rootmulti store
++	// Any future buildCommitInfo will no longer include the store.
++	if _, ok := rs.stores[key]; ok {
++		delete(rs.stores, key)
++		delete(rs.storesParams, key)
++		delete(rs.keysByName, key.Name())
++	}
++
++	return nil
++}
++
+ // RollbackToVersion delete the versions after `target` and update the latest version.
+ func (rs *Store) RollbackToVersion(target int64) error {
+ 	if target <= 0 {
+@@ -1022,14 +1065,10 @@ func (rs *Store) RollbackToVersion(target int64) error {
+ 			// If the store is wrapped with an inter-block cache, we must first unwrap
+ 			// it to get the underlying IAVL store.
+ 			store = rs.GetCommitKVStore(key)
+-			var err error
+-			if rs.lazyLoading {
+-				_, err = store.(*iavl.Store).LazyLoadVersionForOverwriting(target)
+-			} else {
+-				_, err = store.(*iavl.Store).LoadVersionForOverwriting(target)
+-			}
++			rs.logger.Debug("loading version %d for store with key %s (%s)\n", target, key.String(), key.Name())
++			_, err := store.(*iavl.Store).LoadVersionForOverwriting(target)
+ 			if err != nil {
+-				return err
++				return errors.Wrapf(err, "failed loading version %d for store with key name '%s'", target, key.Name())
+ 			}
+ 		}
+ 	}
+diff --git a/store/rootmulti/store_test.go b/store/rootmulti/store_test.go
+index 41ee371b2b00a711aa649338ef2609cc156ff1cc..242a3ce5464e115292d05420787c331b13464418 100644
+--- a/store/rootmulti/store_test.go
++++ b/store/rootmulti/store_test.go
+@@ -562,12 +562,8 @@ func TestMultiStore_Pruning_SameHeightsTwice(t *testing.T) {
+ 	err := ms.LoadVersion(numVersions - 1)
+ 	require.NoError(t, err)
+ 
+-	// Ensure already pruned heights were loaded
+-	heights, err := ms.pruningManager.GetFlushAndResetPruningHeights()
+-	require.NoError(t, err)
+-	require.Equal(t, expectedHeights, heights)
+-
+-	require.NoError(t, ms.pruningManager.LoadPruningHeights(db))
++	// Ensure already pruned snapshot heights were loaded
++	require.NoError(t, ms.pruningManager.LoadSnapshotHeights(db))
+ 
+ 	// Test pruning the same heights again
+ 	lastCommitInfo = ms.Commit()
+@@ -581,7 +577,6 @@ func TestMultiStore_Pruning_SameHeightsTwice(t *testing.T) {
+ func TestMultiStore_PruningRestart(t *testing.T) {
+ 	db := dbm.NewMemDB()
+ 	ms := newMultiStoreWithMounts(db, pruningtypes.NewCustomPruningOptions(2, 11))
+-	ms.SetSnapshotInterval(3)
+ 	require.NoError(t, ms.LoadLatestVersion())
+ 
+ 	// Commit enough to build up heights to prune, where on the next block we should
+@@ -590,37 +585,26 @@ func TestMultiStore_PruningRestart(t *testing.T) {
+ 		ms.Commit()
+ 	}
+ 
+-	pruneHeights := []int64{1, 2, 4, 5, 7}
+-
+-	// ensure we've persisted the current batch of heights to prune to the store's DB
+-	err := ms.pruningManager.LoadPruningHeights(ms.db)
+-	require.NoError(t, err)
+-
+-	actualHeightsToPrune, err := ms.pruningManager.GetFlushAndResetPruningHeights()
+-	require.NoError(t, err)
+-	require.Equal(t, len(pruneHeights), len(actualHeightsToPrune))
+-	require.Equal(t, pruneHeights, actualHeightsToPrune)
++	actualHeightToPrune := ms.pruningManager.GetPruningHeight(ms.LatestVersion())
++	require.Equal(t, int64(0), actualHeightToPrune)
+ 
+ 	// "restart"
+ 	ms = newMultiStoreWithMounts(db, pruningtypes.NewCustomPruningOptions(2, 11))
+-	ms.SetSnapshotInterval(3)
+-	err = ms.LoadLatestVersion()
++	err := ms.LoadLatestVersion()
+ 	require.NoError(t, err)
+ 
+-	actualHeightsToPrune, err = ms.pruningManager.GetFlushAndResetPruningHeights()
+-	require.NoError(t, err)
+-	require.Equal(t, pruneHeights, actualHeightsToPrune)
++	actualHeightToPrune = ms.pruningManager.GetPruningHeight(ms.LatestVersion())
++	require.Equal(t, int64(0), actualHeightToPrune)
+ 
+ 	// commit one more block and ensure the heights have been pruned
+ 	ms.Commit()
+ 
+-	actualHeightsToPrune, err = ms.pruningManager.GetFlushAndResetPruningHeights()
+-	require.NoError(t, err)
+-	require.Empty(t, actualHeightsToPrune)
++	actualHeightToPrune = ms.pruningManager.GetPruningHeight(ms.LatestVersion())
++	require.Equal(t, int64(8), actualHeightToPrune)
+ 
+-	for _, v := range pruneHeights {
++	for v := int64(1); v <= actualHeightToPrune; v++ {
+ 		_, err := ms.CacheMultiStoreWithVersion(v)
+-		require.NoError(t, err, "expected error when loading height: %d", v)
++		require.Error(t, err, "expected error when loading height: %d", v)
+ 	}
+ }
+ 
+diff --git a/store/wrapper/ics23.go b/store/wrapper/ics23.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..760982d365d23be4b5cd850f94910dacd2c266e5
+--- /dev/null
++++ b/store/wrapper/ics23.go
+@@ -0,0 +1,14 @@
++package wrapper
++
++import (
++	ics23 "github.com/confio/ics23/go"
++	cics23 "github.com/cosmos/ics23/go"
++	"github.com/golang/protobuf/proto"
++)
++
++func ConvertCommitmentProof(proof *cics23.CommitmentProof) *ics23.CommitmentProof {
++	msg, _ := proto.Marshal(proof)
++	var newProof ics23.CommitmentProof
++	proto.Unmarshal(msg, &newProof)
++	return &newProof
++}
+diff --git a/store/wrapper/tmdb.go b/store/wrapper/tmdb.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac1711d1f895bebc4293d2dd78ab56a2b2a90558
+--- /dev/null
++++ b/store/wrapper/tmdb.go
+@@ -0,0 +1,100 @@
++package wrapper
++
++import (
++	tdbm "github.com/cometbft/cometbft-db"
++	cdbm "github.com/cosmos/cosmos-db"
++)
++
++type DBWrapper struct {
++	db tdbm.DB
++}
++
++func NewCosmosDB(db tdbm.DB) cdbm.DB {
++	return &DBWrapper{db: db}
++}
++
++func (db *DBWrapper) Get(key []byte) ([]byte, error) {
++	return db.db.Get(key)
++}
++
++func (db *DBWrapper) Has(key []byte) (bool, error) {
++	return db.db.Has(key)
++}
++
++func (db *DBWrapper) Set(key []byte, value []byte) error {
++	return db.db.Set(key, value)
++}
++
++func (db *DBWrapper) SetSync(key []byte, value []byte) error {
++	return db.db.SetSync(key, value)
++}
++
++func (db *DBWrapper) Delete(key []byte) error {
++	return db.db.Delete(key)
++}
++
++func (db *DBWrapper) DeleteSync(key []byte) error {
++	return db.db.DeleteSync(key)
++}
++
++func (db *DBWrapper) Iterator(start, end []byte) (cdbm.Iterator, error) {
++	it, err := db.db.Iterator(start, end)
++	return it.(cdbm.Iterator), err
++}
++
++func (db *DBWrapper) ReverseIterator(start, end []byte) (cdbm.Iterator, error) {
++	it, err := db.db.ReverseIterator(start, end)
++	return it.(cdbm.Iterator), err
++}
++
++func (db *DBWrapper) NewBatch() cdbm.Batch {
++	return NewCosmosBatch(db.db.NewBatch())
++}
++
++func (db *DBWrapper) NewBatchWithSize(size int) cdbm.Batch {
++	return NewCosmosBatch(db.db.NewBatch())
++}
++
++func (db *DBWrapper) Print() error {
++	return db.db.Print()
++}
++
++func (db *DBWrapper) Stats() map[string]string {
++	return db.db.Stats()
++}
++
++func (db *DBWrapper) Close() error {
++	return db.db.Close()
++}
++
++type BatchWrapper struct {
++	batch tdbm.Batch
++}
++
++func NewCosmosBatch(batch tdbm.Batch) cdbm.Batch {
++	return &BatchWrapper{batch: batch}
++}
++
++func (b *BatchWrapper) Set(key, value []byte) error {
++	return b.batch.Set(key, value)
++}
++
++func (b *BatchWrapper) Delete(key []byte) error {
++	return b.batch.Delete(key)
++}
++
++func (b *BatchWrapper) Write() error {
++	return b.batch.Write()
++}
++
++func (b *BatchWrapper) WriteSync() error {
++	return b.batch.WriteSync()
++}
++
++func (b *BatchWrapper) Close() error {
++	return b.batch.Close()
++}
++
++func (b *BatchWrapper) GetByteSize() (int, error) {
++	return 0, nil
++}
+diff --git a/tests/go.mod b/tests/go.mod
+index c36eff21f5bb71be9352b1d9b0d783f1f25fbd5c..acbfbabcf57ab348da98a00e5fe2f413cd92da07 100644
+--- a/tests/go.mod
++++ b/tests/go.mod
+@@ -1,6 +1,6 @@
+ module github.com/cosmos/cosmos-sdk/tests
+ 
+-go 1.19
++go 1.20
+ 
+ require (
+ 	cosmossdk.io/api v0.3.1
+@@ -8,7 +8,7 @@ require (
+ 	cosmossdk.io/math v1.4.0
+ 	cosmossdk.io/simapp v0.0.0-00010101000000-000000000000
+ 	github.com/cometbft/cometbft v0.37.5
+-	github.com/cometbft/cometbft-db v0.8.0
++	github.com/cometbft/cometbft-db v0.9.1
+ 	github.com/cosmos/cosmos-sdk v0.47.8
+ 	github.com/cosmos/gogoproto v1.7.0
+ 	github.com/golang/mock v1.6.0
+@@ -26,7 +26,7 @@ require (
+ 	cloud.google.com/go/compute/metadata v0.2.3 // indirect
+ 	cloud.google.com/go/iam v1.1.5 // indirect
+ 	cloud.google.com/go/storage v1.36.0 // indirect
+-	cosmossdk.io/core v0.5.1 // indirect
++	cosmossdk.io/core v0.6.1 // indirect
+ 	cosmossdk.io/errors v1.0.1 // indirect
+ 	cosmossdk.io/log v1.4.1 // indirect
+ 	cosmossdk.io/tools/rosetta v0.2.1 // indirect
+@@ -34,6 +34,7 @@ require (
+ 	github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4 // indirect
+ 	github.com/99designs/keyring v1.2.1 // indirect
+ 	github.com/ChainSafe/go-schnorrkel v1.0.0 // indirect
++	github.com/DataDog/zstd v1.5.2 // indirect
+ 	github.com/armon/go-metrics v0.4.1 // indirect
+ 	github.com/aws/aws-sdk-go v1.44.203 // indirect
+ 	github.com/beorn7/perks v1.0.1 // indirect
+@@ -47,15 +48,18 @@ require (
+ 	github.com/cockroachdb/apd/v2 v2.0.2 // indirect
+ 	github.com/cockroachdb/errors v1.10.0 // indirect
+ 	github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b // indirect
++	github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46 // indirect
+ 	github.com/cockroachdb/redact v1.1.5 // indirect
+ 	github.com/coinbase/rosetta-sdk-go/types v1.0.0 // indirect
+ 	github.com/confio/ics23/go v0.9.0 // indirect
+ 	github.com/cosmos/btcutil v1.0.5 // indirect
++	github.com/cosmos/cosmos-db v1.0.0 // indirect
+ 	github.com/cosmos/cosmos-proto v1.0.0-beta.5 // indirect
+ 	github.com/cosmos/go-bip39 v1.0.0 // indirect
+ 	github.com/cosmos/gogogateway v1.2.0 // indirect
+-	github.com/cosmos/iavl v0.20.1 // indirect
+-	github.com/cosmos/ledger-cosmos-go v0.12.4 // indirect
++	github.com/cosmos/iavl v1.2.0 // indirect
++	github.com/cosmos/ics23/go v0.10.0 // indirect
++	github.com/cosmos/ledger-cosmos-go v0.13.1 // indirect
+ 	github.com/cosmos/rosetta-sdk-go v0.10.0 // indirect
+ 	github.com/creachadair/taskgroup v0.3.2 // indirect
+ 	github.com/danieljoos/wincred v1.1.2 // indirect
+@@ -67,6 +71,7 @@ require (
+ 	github.com/dgryski/go-farm v0.0.0-20200201041132-a6ae2369ad13 // indirect
+ 	github.com/dustin/go-humanize v1.0.1 // indirect
+ 	github.com/dvsekhvalnov/jose2go v1.6.0 // indirect
++	github.com/emicklei/dot v1.4.2 // indirect
+ 	github.com/felixge/httpsnoop v1.0.4 // indirect
+ 	github.com/fsnotify/fsnotify v1.7.0 // indirect
+ 	github.com/getsentry/sentry-go v0.23.0 // indirect
+@@ -114,7 +119,7 @@ require (
+ 	github.com/kr/text v0.2.0 // indirect
+ 	github.com/lib/pq v1.10.7 // indirect
+ 	github.com/libp2p/go-buffer-pool v0.1.0 // indirect
+-	github.com/linxGnu/grocksdb v1.8.4 // indirect
++	github.com/linxGnu/grocksdb v1.8.6 // indirect
+ 	github.com/magiconair/properties v1.8.7 // indirect
+ 	github.com/manifoldco/promptui v0.9.0 // indirect
+ 	github.com/mattn/go-colorable v0.1.13 // indirect
+@@ -154,7 +159,7 @@ require (
+ 	github.com/ulikunitz/xz v0.5.11 // indirect
+ 	github.com/zondax/hid v0.9.2 // indirect
+ 	github.com/zondax/ledger-go v0.14.3 // indirect
+-	go.etcd.io/bbolt v1.3.7 // indirect
++	go.etcd.io/bbolt v1.3.8 // indirect
+ 	go.opencensus.io v0.24.0 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.46.1 // indirect
+ 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.46.1 // indirect
+@@ -190,6 +195,7 @@ replace (
+ 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
+ 	// We always want to test against the latest version of the SDK.
+ 	github.com/cosmos/cosmos-sdk => ../.
++	github.com/cosmos/iavl => github.com/kava-labs/iavl v1.2.0-kava.2
+ 	// Fix upstream GHSA-h395-qcrw-5vmq and GHSA-3vp4-m3rf-835h vulnerabilities.
+ 	// TODO Remove it: https://github.com/cosmos/cosmos-sdk/issues/10409
+ 	github.com/gin-gonic/gin => github.com/gin-gonic/gin v1.9.0
+diff --git a/tests/go.sum b/tests/go.sum
+index 0990dba1d4ca1571c91aba1b4a62a99d8fe22d64..27c835cfe9e3cdf3733c24fa087ae6a6d1def354 100644
+--- a/tests/go.sum
++++ b/tests/go.sum
+@@ -186,8 +186,8 @@ cloud.google.com/go/workflows v1.6.0/go.mod h1:6t9F5h/unJz41YqfBmqSASJSXccBLtD1V
+ cloud.google.com/go/workflows v1.7.0/go.mod h1:JhSrZuVZWuiDfKEFxU0/F1PQjmpnpcoISEXH2bcHC3M=
+ cosmossdk.io/api v0.3.1 h1:NNiOclKRR0AOlO4KIqeaG6PS6kswOMhHD0ir0SscNXE=
+ cosmossdk.io/api v0.3.1/go.mod h1:DfHfMkiNA2Uhy8fj0JJlOCYOBp4eWUUJ1te5zBGNyIw=
+-cosmossdk.io/core v0.5.1 h1:vQVtFrIYOQJDV3f7rw4pjjVqc1id4+mE0L9hHP66pyI=
+-cosmossdk.io/core v0.5.1/go.mod h1:KZtwHCLjcFuo0nmDc24Xy6CRNEL9Vl/MeimQ2aC7NLE=
++cosmossdk.io/core v0.6.1 h1:OBy7TI2W+/gyn2z40vVvruK3di+cAluinA6cybFbE7s=
++cosmossdk.io/core v0.6.1/go.mod h1:g3MMBCBXtxbDWBURDVnJE7XML4BG5qENhs0gzkcpuFA=
+ cosmossdk.io/depinject v1.0.0-alpha.4 h1:PLNp8ZYAMPTUKyG9IK2hsbciDWqna2z1Wsl98okJopc=
+ cosmossdk.io/depinject v1.0.0-alpha.4/go.mod h1:HeDk7IkR5ckZ3lMGs/o91AVUc7E596vMaOmslGFM3yU=
+ cosmossdk.io/errors v1.0.1 h1:bzu+Kcr0kS/1DuPBtUFdWjzLqyUuCiyHjyJB6srBV/0=
+@@ -209,6 +209,8 @@ github.com/BurntSushi/xgb v0.0.0-20160522181843-27f122750802/go.mod h1:IVnqGOEym
+ github.com/ChainSafe/go-schnorrkel v1.0.0 h1:3aDA67lAykLaG1y3AOjs88dMxC88PgUuHRrLeDnvGIM=
+ github.com/ChainSafe/go-schnorrkel v1.0.0/go.mod h1:dpzHYVxLZcp8pjlV+O+UR8K0Hp/z7vcchBSbMBEhCw4=
+ github.com/DataDog/datadog-go v3.2.0+incompatible/go.mod h1:LButxg5PwREeZtORoXG3tL4fMGNddJ+vMq1mwgfaqoQ=
++github.com/DataDog/zstd v1.5.2 h1:vUG4lAyuPCXO0TLbXvPv7EB7cNK1QV/luu55UHLrrn8=
++github.com/DataDog/zstd v1.5.2/go.mod h1:g4AWEaM3yOg3HYfnJ3YIawPnVdXJh9QME85blwSAmyw=
+ github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go.mod h1:r7JcOSlj0wfOMncg0iLm8Leh48TZaKVeNIfJntJ2wa0=
+ github.com/Microsoft/go-winio v0.6.1 h1:9/kr64B9VUZrLm5YYwbGtUJnMgqWVOdUAXu6Migciow=
+ github.com/Nvveen/Gotty v0.0.0-20120604004816-cd527374f1e5 h1:TngWCqHvy9oXAN6lEVMRuU21PR1EtLVZJmdB18Gu3Rw=
+@@ -300,10 +302,13 @@ github.com/cncf/xds/go v0.0.0-20231128003011-0fa0005c9caa h1:jQCWAUqqlij9Pgj2i/P
+ github.com/cockroachdb/apd/v2 v2.0.2 h1:weh8u7Cneje73dDh+2tEVLUvyBc89iwepWCD8b8034E=
+ github.com/cockroachdb/apd/v2 v2.0.2/go.mod h1:DDxRlzC2lo3/vSlmSoS7JkqbbrARPuFOGr0B9pvN3Gw=
+ github.com/cockroachdb/datadriven v0.0.0-20190809214429-80d97fb3cbaa/go.mod h1:zn76sxSg3SzpJ0PPJaLDCu+Bu0Lg3sKTORVIj19EIF8=
++github.com/cockroachdb/datadriven v1.0.2 h1:H9MtNqVoVhvd9nCBwOyDjUEdZCREqbIdCJD93PBm/jA=
+ github.com/cockroachdb/errors v1.10.0 h1:lfxS8zZz1+OjtV4MtNWgboi/W5tyLEB6VQZBXN+0VUU=
+ github.com/cockroachdb/errors v1.10.0/go.mod h1:lknhIsEVQ9Ss/qKDBQS/UqFSvPQjOwNq2qyKAxtHRqE=
+ github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b h1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=
+ github.com/cockroachdb/logtags v0.0.0-20230118201751-21c54148d20b/go.mod h1:Vz9DsVWQQhf3vs21MhPMZpMGSht7O/2vFW2xusFUVOs=
++github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46 h1:yMaoO76pV9knZ6bzEwzPSHnPSCTnrJohwkIQirmii70=
++github.com/cockroachdb/pebble v0.0.0-20230226194802-02d779ffbc46/go.mod h1:9lRMC4XN3/BLPtIp6kAKwIaHu369NOf2rMucPzipz50=
+ github.com/cockroachdb/redact v1.1.5 h1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=
+ github.com/cockroachdb/redact v1.1.5/go.mod h1:BVNblN9mBWFyMyqK1k3AAiSxhvhfK2oOZZ2lK+dpvRg=
+ github.com/codahale/hdrhistogram v0.0.0-20161010025455-3a0bb77429bd/go.mod h1:sE/e/2PUdi/liOCUjSTXgM1o87ZssimdTWN964YiIeI=
+@@ -311,8 +316,8 @@ github.com/coinbase/rosetta-sdk-go/types v1.0.0 h1:jpVIwLcPoOeCR6o1tU+Xv7r5bMONN
+ github.com/coinbase/rosetta-sdk-go/types v1.0.0/go.mod h1:eq7W2TMRH22GTW0N0beDnN931DW0/WOI1R2sdHNHG4c=
+ github.com/cometbft/cometbft v0.37.5 h1:/U/TlgMh4NdnXNo+YU9T2NMCWyhXNDF34Mx582jlvq0=
+ github.com/cometbft/cometbft v0.37.5/go.mod h1:QC+mU0lBhKn8r9qvmnq53Dmf3DWBt4VtkcKw2C81wxY=
+-github.com/cometbft/cometbft-db v0.8.0 h1:vUMDaH3ApkX8m0KZvOFFy9b5DZHBAjsnEuo9AKVZpjo=
+-github.com/cometbft/cometbft-db v0.8.0/go.mod h1:6ASCP4pfhmrCBpfk01/9E1SI29nD3HfVHrY4PG8x5c0=
++github.com/cometbft/cometbft-db v0.9.1 h1:MIhVX5ja5bXNHF8EYrThkG9F7r9kSfv8BX4LWaxWJ4M=
++github.com/cometbft/cometbft-db v0.9.1/go.mod h1:iliyWaoV0mRwBJoizElCwwRA9Tf7jZJOURcRZF9m60U=
+ github.com/confio/ics23/go v0.9.0 h1:cWs+wdbS2KRPZezoaaj+qBleXgUk5WOQFMP3CQFGTr4=
+ github.com/confio/ics23/go v0.9.0/go.mod h1:4LPZ2NYqnYIVRklaozjNR1FScgDJ2s5Xrp+e/mYVRak=
+ github.com/containerd/continuity v0.3.0 h1:nisirsYROK15TAMVukJOUyGJjz4BNQJBVsNvAXZJ/eg=
+@@ -324,6 +329,8 @@ github.com/coreos/go-systemd/v22 v22.5.0/go.mod h1:Y58oyj3AT4RCenI/lSvhwexgC+NSV
+ github.com/coreos/pkg v0.0.0-20160727233714-3ac0863d7acf/go.mod h1:E3G3o1h8I7cfcXa63jLwjI0eiQQMgzzUDFVpN/nH/eA=
+ github.com/cosmos/btcutil v1.0.5 h1:t+ZFcX77LpKtDBhjucvnOH8C2l2ioGsBNEQ3jef8xFk=
+ github.com/cosmos/btcutil v1.0.5/go.mod h1:IyB7iuqZMJlthe2tkIFL33xPyzbFYP0XVdS8P5lUPis=
++github.com/cosmos/cosmos-db v1.0.0 h1:EVcQZ+qYag7W6uorBKFPvX6gRjw6Uq2hIh4hCWjuQ0E=
++github.com/cosmos/cosmos-db v1.0.0/go.mod h1:iBvi1TtqaedwLdcrZVYRSSCb6eSy61NLj4UNmdIgs0U=
+ github.com/cosmos/cosmos-proto v1.0.0-beta.5 h1:eNcayDLpip+zVLRLYafhzLvQlSmyab+RC5W7ZfmxJLA=
+ github.com/cosmos/cosmos-proto v1.0.0-beta.5/go.mod h1:hQGLpiIUloJBMdQMMWb/4wRApmI9hjHH05nefC0Ojec=
+ github.com/cosmos/go-bip39 v0.0.0-20180819234021-555e2067c45d/go.mod h1:tSxLoYXyBmiFeKpvmq4dzayMdCjCnu8uqmCysIGBT2Y=
+@@ -334,12 +341,12 @@ github.com/cosmos/gogogateway v1.2.0/go.mod h1:iQpLkGWxYcnCdz5iAdLcRBSw3h7NXeOkZ
+ github.com/cosmos/gogoproto v1.4.2/go.mod h1:cLxOsn1ljAHSV527CHOtaIP91kK6cCrZETRBrkzItWU=
+ github.com/cosmos/gogoproto v1.7.0 h1:79USr0oyXAbxg3rspGh/m4SWNyoz/GLaAh0QlCe2fro=
+ github.com/cosmos/gogoproto v1.7.0/go.mod h1:yWChEv5IUEYURQasfyBW5ffkMHR/90hiHgbNgrtp4j0=
+-github.com/cosmos/iavl v0.20.1 h1:rM1kqeG3/HBT85vsZdoSNsehciqUQPWrR4BYmqE2+zg=
+-github.com/cosmos/iavl v0.20.1/go.mod h1:WO7FyvaZJoH65+HFOsDir7xU9FWk2w9cHXNW1XHcl7A=
++github.com/cosmos/ics23/go v0.10.0 h1:iXqLLgp2Lp+EdpIuwXTYIQU+AiHj9mOC2X9ab++bZDM=
++github.com/cosmos/ics23/go v0.10.0/go.mod h1:ZfJSmng/TBNTBkFemHHHj5YY7VAU/MBU980F4VU1NG0=
+ github.com/cosmos/keyring v1.2.0 h1:8C1lBP9xhImmIabyXW4c3vFjjLiBdGCmfLUfeZlV1Yo=
+ github.com/cosmos/keyring v1.2.0/go.mod h1:fc+wB5KTk9wQ9sDx0kFXB3A0MaeGHM9AwRStKOQ5vOA=
+-github.com/cosmos/ledger-cosmos-go v0.12.4 h1:drvWt+GJP7Aiw550yeb3ON/zsrgW0jgh5saFCr7pDnw=
+-github.com/cosmos/ledger-cosmos-go v0.12.4/go.mod h1:fjfVWRf++Xkygt9wzCsjEBdjcf7wiiY35fv3ctT+k4M=
++github.com/cosmos/ledger-cosmos-go v0.13.1 h1:12ac9+GwBb9BjP7X5ygpFk09Itwzjzfmg6A2CWFjoVs=
++github.com/cosmos/ledger-cosmos-go v0.13.1/go.mod h1:5tv2RVJEd2+Y38TIQN4CRjJeQGyqOEiKJDfqhk5UjqE=
+ github.com/cosmos/rosetta-sdk-go v0.10.0 h1:E5RhTruuoA7KTIXUcMicL76cffyeoyvNybzUGSKFTcM=
+ github.com/cosmos/rosetta-sdk-go v0.10.0/go.mod h1:SImAZkb96YbwvoRkzSMQB6noNJXFgWl/ENIznEoYQI4=
+ github.com/cpuguy83/go-md2man v1.0.10/go.mod h1:SmD6nW6nTyfqj6ABTjUi3V3JVMnlJmwcJI5acqYI6dE=
+@@ -381,6 +388,8 @@ github.com/eapache/go-resiliency v1.1.0/go.mod h1:kFI+JgMyC7bLPUVY133qvEBtVayf5m
+ github.com/eapache/go-xerial-snappy v0.0.0-20180814174437-776d5712da21/go.mod h1:+020luEh2TKB4/GOp8oxxtq0Daoen/Cii55CzbTV6DU=
+ github.com/eapache/queue v1.1.0/go.mod h1:6eCeP0CKFpHLu8blIFXhExK/dRa7WDZfr6jVFPTqq+I=
+ github.com/edsrzf/mmap-go v1.0.0/go.mod h1:YO35OhQPt3KJa3ryjFM5Bs14WD66h8eGKpfaBNrHW5M=
++github.com/emicklei/dot v1.4.2 h1:UbK6gX4yvrpHKlxuUQicwoAis4zl8Dzwit9SnbBAXWw=
++github.com/emicklei/dot v1.4.2/go.mod h1:DeV7GvQtIw4h2u73RKBkkFdvVAz0D9fzeJrgPW6gy/s=
+ github.com/envoyproxy/go-control-plane v0.6.9/go.mod h1:SBwIajubJHhxtWwsL9s8ss4safvEdbitLhGGK48rN6g=
+ github.com/envoyproxy/go-control-plane v0.9.0/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
+ github.com/envoyproxy/go-control-plane v0.9.1-0.20191026205805-5f8ba28d4473/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
+@@ -682,6 +691,8 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
++github.com/kava-labs/iavl v1.2.0-kava.2 h1:RfEqQ9u7fvhzXOfYxxqEnVNCTb3pYJiT7X86N6cgI0M=
++github.com/kava-labs/iavl v1.2.0-kava.2/go.mod h1:nNoeUFw64lfPvcj3yZ7W7BvmlTxu9ANGsJcUiPSOAdw=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+ github.com/kisielk/errcheck v1.2.0/go.mod h1:/BMXB+zMLi60iA8Vv6Ksmxu/1UDYcXs4uQLJ+jE2L00=
+ github.com/kisielk/errcheck v1.5.0/go.mod h1:pFxgyoBC7bSaBwPgfKdkLd5X25qrDl4LWUI2bnpBCr8=
+@@ -714,8 +725,8 @@ github.com/libp2p/go-buffer-pool v0.1.0 h1:oK4mSFcQz7cTQIfqbe4MIj9gLW+mnanjyFtc6
+ github.com/libp2p/go-buffer-pool v0.1.0/go.mod h1:N+vh8gMqimBzdKkSMVuydVDq+UV5QTWy5HSiZacSbPg=
+ github.com/lightstep/lightstep-tracer-common/golang/gogo v0.0.0-20190605223551-bc2310a04743/go.mod h1:qklhhLq1aX+mtWk9cPHPzaBjWImj5ULL6C7HFJtXQMM=
+ github.com/lightstep/lightstep-tracer-go v0.18.1/go.mod h1:jlF1pusYV4pidLvZ+XD0UBX0ZE6WURAspgAczcDHrL4=
+-github.com/linxGnu/grocksdb v1.8.4 h1:ZMsBpPpJNtRLHiKKp0mI7gW+NT4s7UgfD5xHxx1jVRo=
+-github.com/linxGnu/grocksdb v1.8.4/go.mod h1:xZCIb5Muw+nhbDK4Y5UJuOrin5MceOuiXkVUR7vp4WY=
++github.com/linxGnu/grocksdb v1.8.6 h1:O7I6SIGPrypf3f/gmrrLUBQDKfO8uOoYdWf4gLS06tc=
++github.com/linxGnu/grocksdb v1.8.6/go.mod h1:xZCIb5Muw+nhbDK4Y5UJuOrin5MceOuiXkVUR7vp4WY=
+ github.com/lyft/protoc-gen-validate v0.0.13/go.mod h1:XbGvPuh87YZc5TdIa2/I4pLk0QoUACkjt2znoq26NVQ=
+ github.com/magiconair/properties v1.8.0/go.mod h1:PppfXfuXeibc/6YijjN8zIbojt8czPbwD3XqdrwzmxQ=
+ github.com/magiconair/properties v1.8.7 h1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=
+@@ -795,7 +806,7 @@ github.com/onsi/gomega v1.7.1/go.mod h1:XdKZgCCFLUoM/7CFJVPcG8C1xQ1AJ0vpAezJrB7J
+ github.com/onsi/gomega v1.10.1/go.mod h1:iN09h71vgCQne3DLsj+A5owkum+a2tYe+TOCB1ybHNo=
+ github.com/onsi/gomega v1.17.0/go.mod h1:HnhC7FXeEQY45zxNK3PPoIUhzk/80Xly9PcubAlGdZY=
+ github.com/onsi/gomega v1.19.0/go.mod h1:LY+I3pBVzYsTBU1AnDwOSxaYi9WoWiqgwooUqq9yPro=
+-github.com/onsi/gomega v1.20.0 h1:8W0cWlwFkflGPLltQvLRB7ZVD5HuP6ng320w2IS245Q=
++github.com/onsi/gomega v1.26.0 h1:03cDLK28U6hWvCAns6NeydX3zIm4SF3ci69ulidS32Q=
+ github.com/op/go-logging v0.0.0-20160315200505-970db520ece7/go.mod h1:HzydrMdWErDVzsI23lYNej1Htcns9BCg93Dk0bBINWk=
+ github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
+ github.com/opencontainers/image-spec v1.1.0-rc2 h1:2zx/Stx4Wc5pIPDvIxHXvXtQFW/7XWJGmnM7r3wg034=
+@@ -985,8 +996,8 @@ github.com/zondax/hid v0.9.2/go.mod h1:l5wttcP0jwtdLjqjMMWFVEE7d1zO0jvSPA9OPZxWp
+ github.com/zondax/ledger-go v0.14.3 h1:wEpJt2CEcBJ428md/5MgSLsXLBos98sBOyxNmCjfUCw=
+ github.com/zondax/ledger-go v0.14.3/go.mod h1:IKKaoxupuB43g4NxeQmbLXv7T9AlQyie1UpHb342ycI=
+ go.etcd.io/bbolt v1.3.3/go.mod h1:IbVyRI1SCnLcuJnV2u8VeU0CEYM7e686BmAb1XKL+uU=
+-go.etcd.io/bbolt v1.3.7 h1:j+zJOnnEjF/kyHlDDgGnVL/AIqIJPq8UoB2GSNfkUfQ=
+-go.etcd.io/bbolt v1.3.7/go.mod h1:N9Mkw9X8x5fupy0IKsmuqVtoGDyxsaDlbk4Rd05IAQw=
++go.etcd.io/bbolt v1.3.8 h1:xs88BrvEv273UsB79e0hcVrlUWmS0a8upikMFhSyAtA=
++go.etcd.io/bbolt v1.3.8/go.mod h1:N9Mkw9X8x5fupy0IKsmuqVtoGDyxsaDlbk4Rd05IAQw=
+ go.etcd.io/etcd v0.0.0-20191023171146-3cf2f69b5738/go.mod h1:dnLIgRNXwCJa5e+c6mIZCrds/GIG4ncV9HhK5PX7jPg=
+ go.opencensus.io v0.20.1/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
+ go.opencensus.io v0.20.2/go.mod h1:6WKK9ahsWS3RSO+PY9ZHZUfv2irvY6gN279GOPZjmmk=
+diff --git a/x/bank/keeper/keeper.go b/x/bank/keeper/keeper.go
+index 1277c5eb3cd689f8c7972c2ff1fef66f40767c0b..d0c59e8ec65c3cc2b0706dac1cc4a9e34fa5c8e0 100644
+--- a/x/bank/keeper/keeper.go
++++ b/x/bank/keeper/keeper.go
+@@ -179,6 +179,15 @@ func (k BaseKeeper) DelegateCoins(ctx sdk.Context, delegatorAddr, moduleAccAddr
+ 		return err
+ 	}
+ 
++	ctx.EventManager().EmitEvent(
++		sdk.NewEvent(
++			types.EventTypeTransfer,
++			sdk.NewAttribute(types.AttributeKeyRecipient, moduleAccAddr.String()),
++			sdk.NewAttribute(types.AttributeKeySender, delegatorAddr.String()),
++			sdk.NewAttribute(sdk.AttributeKeyAmount, amt.String()),
++		),
++	)
++
+ 	return nil
+ }
+ 
+@@ -211,6 +220,15 @@ func (k BaseKeeper) UndelegateCoins(ctx sdk.Context, moduleAccAddr, delegatorAdd
+ 		return err
+ 	}
+ 
++	ctx.EventManager().EmitEvent(
++		sdk.NewEvent(
++			types.EventTypeTransfer,
++			sdk.NewAttribute(types.AttributeKeyRecipient, delegatorAddr.String()),
++			sdk.NewAttribute(types.AttributeKeySender, moduleAccAddr.String()),
++			sdk.NewAttribute(sdk.AttributeKeyAmount, amt.String()),
++		),
++	)
++
+ 	return nil
+ }
+ 
+diff --git a/x/gov/keeper/keeper.go b/x/gov/keeper/keeper.go
+index ecd8c3dea3ab10f7a4dd48e9a89c223e609ebde8..5850ae746a37e770bfc129678195e1c93fb5bde3 100644
+--- a/x/gov/keeper/keeper.go
++++ b/x/gov/keeper/keeper.go
+@@ -39,6 +39,9 @@ type Keeper struct {
+ 	// Msg server router
+ 	router *baseapp.MsgServiceRouter
+ 
++	// Tally handler for tallying votes. If not provided, the default one will be used.
++	tallyHandler v1.TallyHandler
++
+ 	config types.Config
+ 
+ 	// the address capable of executing a MsgUpdateParams message. Typically, this
+@@ -119,6 +122,11 @@ func (keeper *Keeper) SetLegacyRouter(router v1beta1.Router) {
+ 	keeper.legacyRouter = router
+ }
+ 
++func (keeper *Keeper) SetTallyHandler(th v1.TallyHandler) *Keeper {
++	keeper.tallyHandler = th
++	return keeper
++}
++
+ // Logger returns a module-specific logger.
+ func (keeper Keeper) Logger(ctx sdk.Context) log.Logger {
+ 	return ctx.Logger().With("module", "x/"+types.ModuleName)
+diff --git a/x/gov/keeper/tally.go b/x/gov/keeper/tally.go
+index 863c64f514438822fa03c511272a6f061d947bcc..3c2914d0fa7d699ba11295257421c8018d387491 100644
+--- a/x/gov/keeper/tally.go
++++ b/x/gov/keeper/tally.go
+@@ -1,10 +1,8 @@
+ package keeper
+ 
+ import (
+-	"cosmossdk.io/math"
+ 	sdk "github.com/cosmos/cosmos-sdk/types"
+ 	v1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
+-	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
+ )
+ 
+ // TODO: Break into several smaller functions for clarity
+@@ -12,116 +10,10 @@ import (
+ // Tally iterates over the votes and updates the tally of a proposal based on the voting power of the
+ // voters
+ func (keeper Keeper) Tally(ctx sdk.Context, proposal v1.Proposal) (passes bool, burnDeposits bool, tallyResults v1.TallyResult) {
+-	results := make(map[v1.VoteOption]sdk.Dec)
+-	results[v1.OptionYes] = math.LegacyZeroDec()
+-	results[v1.OptionAbstain] = math.LegacyZeroDec()
+-	results[v1.OptionNo] = math.LegacyZeroDec()
+-	results[v1.OptionNoWithVeto] = math.LegacyZeroDec()
+-
+-	totalVotingPower := math.LegacyZeroDec()
+-	currValidators := make(map[string]v1.ValidatorGovInfo)
+-
+-	// fetch all the bonded validators, insert them into currValidators
+-	keeper.sk.IterateBondedValidatorsByPower(ctx, func(index int64, validator stakingtypes.ValidatorI) (stop bool) {
+-		currValidators[validator.GetOperator().String()] = v1.NewValidatorGovInfo(
+-			validator.GetOperator(),
+-			validator.GetBondedTokens(),
+-			validator.GetDelegatorShares(),
+-			math.LegacyZeroDec(),
+-			v1.WeightedVoteOptions{},
+-		)
+-
+-		return false
+-	})
+-
+-	keeper.IterateVotes(ctx, proposal.Id, func(vote v1.Vote) bool {
+-		// if validator, just record it in the map
+-		voter := sdk.MustAccAddressFromBech32(vote.Voter)
+-
+-		valAddrStr := sdk.ValAddress(voter.Bytes()).String()
+-		if val, ok := currValidators[valAddrStr]; ok {
+-			val.Vote = vote.Options
+-			currValidators[valAddrStr] = val
+-		}
+-
+-		// iterate over all delegations from voter, deduct from any delegated-to validators
+-		keeper.sk.IterateDelegations(ctx, voter, func(index int64, delegation stakingtypes.DelegationI) (stop bool) {
+-			valAddrStr := delegation.GetValidatorAddr().String()
+-
+-			if val, ok := currValidators[valAddrStr]; ok {
+-				// There is no need to handle the special case that validator address equal to voter address.
+-				// Because voter's voting power will tally again even if there will be deduction of voter's voting power from validator.
+-				val.DelegatorDeductions = val.DelegatorDeductions.Add(delegation.GetShares())
+-				currValidators[valAddrStr] = val
+-
+-				// delegation shares * bonded / total shares
+-				votingPower := delegation.GetShares().MulInt(val.BondedTokens).Quo(val.DelegatorShares)
+-
+-				for _, option := range vote.Options {
+-					weight, _ := sdk.NewDecFromStr(option.Weight)
+-					subPower := votingPower.Mul(weight)
+-					results[option.Option] = results[option.Option].Add(subPower)
+-				}
+-				totalVotingPower = totalVotingPower.Add(votingPower)
+-			}
+-
+-			return false
+-		})
+-
+-		keeper.deleteVote(ctx, vote.ProposalId, voter)
+-		return false
+-	})
+-
+-	// iterate over the validators again to tally their voting power
+-	for _, val := range currValidators {
+-		if len(val.Vote) == 0 {
+-			continue
+-		}
+-
+-		sharesAfterDeductions := val.DelegatorShares.Sub(val.DelegatorDeductions)
+-		votingPower := sharesAfterDeductions.MulInt(val.BondedTokens).Quo(val.DelegatorShares)
+-
+-		for _, option := range val.Vote {
+-			weight, _ := sdk.NewDecFromStr(option.Weight)
+-			subPower := votingPower.Mul(weight)
+-			results[option.Option] = results[option.Option].Add(subPower)
+-		}
+-		totalVotingPower = totalVotingPower.Add(votingPower)
+-	}
+-
+-	params := keeper.GetParams(ctx)
+-	tallyResults = v1.NewTallyResultFromMap(results)
+-
+-	// TODO: Upgrade the spec to cover all of these cases & remove pseudocode.
+-	// If there is no staked coins, the proposal fails
+-	if keeper.sk.TotalBondedTokens(ctx).IsZero() {
+-		return false, false, tallyResults
+-	}
+-
+-	// If there is not enough quorum of votes, the proposal fails
+-	percentVoting := totalVotingPower.Quo(sdk.NewDecFromInt(keeper.sk.TotalBondedTokens(ctx)))
+-	quorum, _ := sdk.NewDecFromStr(params.Quorum)
+-	if percentVoting.LT(quorum) {
+-		return false, params.BurnVoteQuorum, tallyResults
+-	}
+-
+-	// If no one votes (everyone abstains), proposal fails
+-	if totalVotingPower.Sub(results[v1.OptionAbstain]).Equal(math.LegacyZeroDec()) {
+-		return false, false, tallyResults
+-	}
+-
+-	// If more than 1/3 of voters veto, proposal fails
+-	vetoThreshold, _ := sdk.NewDecFromStr(params.VetoThreshold)
+-	if results[v1.OptionNoWithVeto].Quo(totalVotingPower).GT(vetoThreshold) {
+-		return false, params.BurnVoteVeto, tallyResults
+-	}
+-
+-	// If more than 1/2 of non-abstaining voters vote Yes, proposal passes
+-	threshold, _ := sdk.NewDecFromStr(params.Threshold)
+-	if results[v1.OptionYes].Quo(totalVotingPower.Sub(results[v1.OptionAbstain])).GT(threshold) {
+-		return true, false, tallyResults
++	tallyHandler := keeper.tallyHandler
++	if tallyHandler == nil {
++		tallyHandler = NewDefaultTallyHandler(keeper)
+ 	}
+ 
+-	// If more than 1/2 of non-abstaining voters vote No, proposal fails
+-	return false, false, tallyResults
++	return tallyHandler.Tally(ctx, proposal)
+ }
+diff --git a/x/gov/keeper/tally_handler.go b/x/gov/keeper/tally_handler.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..d227885cdf4b94bcce53e5aa7693f0ac65be9a97
+--- /dev/null
++++ b/x/gov/keeper/tally_handler.go
+@@ -0,0 +1,144 @@
++package keeper
++
++import (
++	"cosmossdk.io/math"
++	sdk "github.com/cosmos/cosmos-sdk/types"
++	v1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
++	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
++)
++
++var _ v1.TallyHandler = DefaultTallyHandler{}
++
++// DefaultTallyHandler is the default tally handler for x/gov
++type DefaultTallyHandler struct {
++	keeper Keeper
++}
++
++// NewDefaultTallyHandler creates a new tally handler.
++func NewDefaultTallyHandler(k Keeper) DefaultTallyHandler {
++	return DefaultTallyHandler{
++		keeper: k,
++	}
++}
++
++// TODO: Break Tally into several smaller functions for clarity
++
++// Tally iterates over the votes and updates the tally of a proposal based on the voting power of the
++// voters
++func (dth DefaultTallyHandler) Tally(
++	ctx sdk.Context,
++	proposal v1.Proposal,
++) (passes bool, burnDeposits bool, tallyResults v1.TallyResult) {
++	results := make(map[v1.VoteOption]sdk.Dec)
++	results[v1.OptionYes] = math.LegacyZeroDec()
++	results[v1.OptionAbstain] = math.LegacyZeroDec()
++	results[v1.OptionNo] = math.LegacyZeroDec()
++	results[v1.OptionNoWithVeto] = math.LegacyZeroDec()
++
++	totalVotingPower := math.LegacyZeroDec()
++	currValidators := make(map[string]v1.ValidatorGovInfo)
++
++	// fetch all the bonded validators, insert them into currValidators
++	dth.keeper.sk.IterateBondedValidatorsByPower(ctx, func(index int64, validator stakingtypes.ValidatorI) (stop bool) {
++		currValidators[validator.GetOperator().String()] = v1.NewValidatorGovInfo(
++			validator.GetOperator(),
++			validator.GetBondedTokens(),
++			validator.GetDelegatorShares(),
++			math.LegacyZeroDec(),
++			v1.WeightedVoteOptions{},
++		)
++
++		return false
++	})
++
++	dth.keeper.IterateVotes(ctx, proposal.Id, func(vote v1.Vote) bool {
++		// if validator, just record it in the map
++		voter := sdk.MustAccAddressFromBech32(vote.Voter)
++
++		valAddrStr := sdk.ValAddress(voter.Bytes()).String()
++		if val, ok := currValidators[valAddrStr]; ok {
++			val.Vote = vote.Options
++			currValidators[valAddrStr] = val
++		}
++
++		// iterate over all delegations from voter, deduct from any delegated-to validators
++		dth.keeper.sk.IterateDelegations(ctx, voter, func(index int64, delegation stakingtypes.DelegationI) (stop bool) {
++			valAddrStr := delegation.GetValidatorAddr().String()
++
++			if val, ok := currValidators[valAddrStr]; ok {
++				// There is no need to handle the special case that validator address equal to voter address.
++				// Because voter's voting power will tally again even if there will be deduction of voter's voting power from validator.
++				val.DelegatorDeductions = val.DelegatorDeductions.Add(delegation.GetShares())
++				currValidators[valAddrStr] = val
++
++				// delegation shares * bonded / total shares
++				votingPower := delegation.GetShares().MulInt(val.BondedTokens).Quo(val.DelegatorShares)
++
++				for _, option := range vote.Options {
++					weight, _ := sdk.NewDecFromStr(option.Weight)
++					subPower := votingPower.Mul(weight)
++					results[option.Option] = results[option.Option].Add(subPower)
++				}
++				totalVotingPower = totalVotingPower.Add(votingPower)
++			}
++
++			return false
++		})
++
++		dth.keeper.DeleteVote(ctx, vote.ProposalId, voter)
++		return false
++	})
++
++	// iterate over the validators again to tally their voting power
++	for _, val := range currValidators {
++		if len(val.Vote) == 0 {
++			continue
++		}
++
++		sharesAfterDeductions := val.DelegatorShares.Sub(val.DelegatorDeductions)
++		votingPower := sharesAfterDeductions.MulInt(val.BondedTokens).Quo(val.DelegatorShares)
++
++		for _, option := range val.Vote {
++			weight, _ := sdk.NewDecFromStr(option.Weight)
++			subPower := votingPower.Mul(weight)
++			results[option.Option] = results[option.Option].Add(subPower)
++		}
++		totalVotingPower = totalVotingPower.Add(votingPower)
++	}
++
++	params := dth.keeper.GetParams(ctx)
++	tallyResults = v1.NewTallyResultFromMap(results)
++
++	// TODO: Upgrade the spec to cover all of these cases & remove pseudocode.
++	// If there is no staked coins, the proposal fails
++	if dth.keeper.sk.TotalBondedTokens(ctx).IsZero() {
++		return false, false, tallyResults
++	}
++
++	// If there is not enough quorum of votes, the proposal fails
++	percentVoting := totalVotingPower.Quo(sdk.NewDecFromInt(dth.keeper.sk.TotalBondedTokens(ctx)))
++	quorum, _ := sdk.NewDecFromStr(params.Quorum)
++	if percentVoting.LT(quorum) {
++		return false, params.BurnVoteQuorum, tallyResults
++	}
++
++	// If no one votes (everyone abstains), proposal fails
++	if totalVotingPower.Sub(results[v1.OptionAbstain]).Equal(math.LegacyZeroDec()) {
++		return false, false, tallyResults
++	}
++
++	// If more than 1/3 of voters veto, proposal fails
++	vetoThreshold, _ := sdk.NewDecFromStr(params.VetoThreshold)
++	if results[v1.OptionNoWithVeto].Quo(totalVotingPower).GT(vetoThreshold) {
++		return false, params.BurnVoteVeto, tallyResults
++	}
++
++	// If more than 1/2 of non-abstaining voters vote Yes, proposal passes
++	threshold, _ := sdk.NewDecFromStr(params.Threshold)
++	if results[v1.OptionYes].Quo(totalVotingPower.Sub(results[v1.OptionAbstain])).GT(threshold) {
++		return true, false, tallyResults
++	}
++
++	// If more than 1/2 of non-abstaining voters vote No, proposal fails
++	return false, false, tallyResults
++}
+diff --git a/x/gov/keeper/vote.go b/x/gov/keeper/vote.go
+index 2f24c37d2e93ff5d77fb88ca6a9e8441383fcb28..ef0c5c6802f8638c437febd2f0e5b8f06e9a5baf 100644
+--- a/x/gov/keeper/vote.go
++++ b/x/gov/keeper/vote.go
+@@ -118,8 +118,8 @@ func (keeper Keeper) IterateVotes(ctx sdk.Context, proposalID uint64, cb func(vo
+ 	}
+ }
+ 
+-// deleteVote deletes a vote from a given proposalID and voter from the store
+-func (keeper Keeper) deleteVote(ctx sdk.Context, proposalID uint64, voterAddr sdk.AccAddress) {
++// DeleteVote deletes a vote from a given proposalID and voter from the store
++func (keeper Keeper) DeleteVote(ctx sdk.Context, proposalID uint64, voterAddr sdk.AccAddress) {
+ 	store := ctx.KVStore(keeper.storeKey)
+ 	store.Delete(types.VoteKey(proposalID, voterAddr))
+ }
+diff --git a/x/gov/types/v1/tally_handler.go b/x/gov/types/v1/tally_handler.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c49fe9ee511da8d50fed4ce6ac7c8267289fe51
+--- /dev/null
++++ b/x/gov/types/v1/tally_handler.go
+@@ -0,0 +1,10 @@
++package v1
++
++import (
++	sdk "github.com/cosmos/cosmos-sdk/types"
++)
++
++// TallyHandler is the interface that is used for tallying votes.
++type TallyHandler interface {
++	Tally(sdk.Context, Proposal) (passes bool, burnDeposits bool, tallyResults TallyResult)
++}

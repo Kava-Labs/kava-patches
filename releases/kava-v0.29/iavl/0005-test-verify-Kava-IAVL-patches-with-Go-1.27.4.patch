@@ -1,0 +1,37 @@
+From 4a8757a392f22f3b2aea135ca4932f317b1fb0ce Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 14:53:07 -0700
+Subject: [PATCH 5/7] test: verify Kava IAVL patches with Go 1.27.4
+
+---
+ .github/workflows/ci.yml | 2 +-
+ mutable_tree_test.go     | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 6b32e1eea0740d8e3c5f7a11b4b515e38122100b..02d721d5f433dfbdef044869d32e7a703d1a2003 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -13,7 +13,7 @@ jobs:
+       - uses: actions/checkout@v4
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.26" # The Go version to download (if necessary) and use.
++          go-version: "1.27.4" # The Go version to download (if necessary) and use.
+ 
+         # Some tests, notably TestRandomOperations, are extremely slow in CI
+         # with the race detector enabled, so we use -short when -race is
+diff --git a/mutable_tree_test.go b/mutable_tree_test.go
+index 48c9cf3d8cb23db0d291b437988e06993b38154d..3b4c6417250ec170c9992c1f7fdced959ec9392c 100644
+--- a/mutable_tree_test.go
++++ b/mutable_tree_test.go
+@@ -1,8 +1,8 @@
+ package iavl
+ 
+ import (
+-	"encoding/hex"
+ 	"bytes"
++	"encoding/hex"
+ 	"errors"
+ 	"fmt"
+ 	"runtime"
