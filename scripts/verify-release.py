@@ -24,6 +24,8 @@ def verify(directory, name, spec, local):
         raise SystemExit(f"Empty patch series for {name}")
     with tempfile.TemporaryDirectory() as tmp:
         git(tmp, "init", "--quiet")
+        # A background Git maintenance process can outlive this scratch checkout.
+        git(tmp, "config", "maintenance.auto", "false")
         fork = str(local / name) if local else spec["fork"]
         if "upstream" in spec:
             upstream = str(local / name) if local else spec["upstream"]
