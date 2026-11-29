@@ -1,0 +1,20 @@
+{
+  "cometbft": {
+    "base": "3343f4c7eeead00ee9495bed3ffa993c63344769",
+    "fork": "https://github.com/Kava-Labs/cometbft.git",
+    "review_commit": "8ee0af096e8b334006b728afa3456dc300014649",
+    "tree": "6cef4765e5530da802fa519d9cf6b41828d42950"
+  },
+  "cosmos-sdk": {
+    "base": "98442c371d74ed08a8a8b8897629295d51302ba6",
+    "fork": "https://github.com/Kava-Labs/cosmos-sdk.git",
+    "review_commit": "f00f584fbddcfd04891f4413cc09a4939f2529b4",
+    "tree": "3b86918956b667ee8e3e954482dd1bbe3bcd85f2"
+  },
+  "ethermint": {
+    "base": "515456b3778568bbb68e71c411720de5b63c6c2d",
+    "fork": "https://github.com/Kava-Labs/ethermint.git",
+    "review_commit": "4fe573446280c8c226862719c8b2adfc99f7c671",
+    "tree": "40252d3c7747e5ac9808bbc51515a00cb708121d"
+  }
+}
