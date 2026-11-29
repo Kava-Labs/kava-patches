@@ -1,7 +1,7 @@
 From 0c6aa4645943dbc49f33b8ebacf47874b716f49c Mon Sep 17 00:00:00 2001
 From: Draco <draco@dracoli.com>
 Date: Wed, 13 Mar 2024 13:03:25 -0400
-Subject: [PATCH 10/19] bump to cosmos-sdk v0.47.10-kava.2
+Subject: [PATCH 10/22] bump to cosmos-sdk v0.47.10-kava.2
 
 ---
  go.mod | 18 ++++++++++++------

@@ -1,7 +1,7 @@
 From ccd16af9b06bcf06afc76cd8f06a44ce3716fc54 Mon Sep 17 00:00:00 2001
 From: Robert Pirtle <Astropirtle@gmail.com>
 Date: Tue, 22 Oct 2024 13:23:09 -0700
-Subject: [PATCH 16/19] fix: resolve indexer infinite loop (#82)
+Subject: [PATCH 16/22] fix: resolve indexer infinite loop (#82)
 
 on very slow drives or when run with limited resources, a node can have
 a delay between the block existing & being saved and the block_results

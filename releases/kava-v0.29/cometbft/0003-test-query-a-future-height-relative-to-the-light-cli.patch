@@ -1,7 +1,7 @@
 From 1267c4d71cdaa4ac1404e4d3f51f457828698257 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:10:17 -0700
-Subject: [PATCH 3/5] test: query a future height relative to the light client
+Subject: [PATCH 3/6] test: query a future height relative to the light client
  head
 
 ---

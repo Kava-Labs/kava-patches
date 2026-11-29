@@ -1,8 +1,8 @@
 From 6e5feb5dcd71a4b7f7ad9c7f52697fa813ab6851 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:27:35 -0700
-Subject: [PATCH 3/8] test: verify pruning, coin values, and the SDK standalone
- modules
+Subject: [PATCH 03/10] test: verify pruning, coin values, and the SDK
+ standalone modules
 
 ---
  baseapp/baseapp_test.go           | 24 +++++++-------

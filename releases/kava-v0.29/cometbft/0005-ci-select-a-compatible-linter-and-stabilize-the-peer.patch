@@ -1,7 +1,7 @@
 From 62fdc1c466d302cc6954f25ec898f31e635e11f6 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:31:27 -0700
-Subject: [PATCH 5/5] ci: select a compatible linter and stabilize the
+Subject: [PATCH 5/6] ci: select a compatible linter and stabilize the
  peer-dial test
 
 ---

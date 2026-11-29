@@ -1,7 +1,7 @@
 From c9bbf61cf6ed09fd0d012d52ce84b5f351d3441f Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:15:14 -0700
-Subject: [PATCH 4/5] test: read the proposal hash from the consensus event
+Subject: [PATCH 4/6] test: read the proposal hash from the consensus event
 
 ---
  consensus/common_test.go | 3 ++-

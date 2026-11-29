@@ -1,7 +1,7 @@
 From 7bcec22083eec657aa4d91964a6ae2b54a7d008b Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sun, 29 Nov 2026 11:15:43 -0700
-Subject: [PATCH 4/8] test: verify upstream Go 1.27 chunk hashes and restore
+Subject: [PATCH 04/10] test: verify upstream Go 1.27 chunk hashes and restore
  deployed format 3
 
 ---

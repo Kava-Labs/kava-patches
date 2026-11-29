@@ -1,7 +1,7 @@
 From 08ee06dc80fabb2cd5a58fee7166e635017c764e Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 14:57:30 -0700
-Subject: [PATCH 2/5] ci: cover Go 1.27 on the Kava 0.37 release line
+Subject: [PATCH 2/6] ci: cover Go 1.27 on the Kava 0.37 release line
 
 ---
  .github/workflows/tests.yml | 4 +++-

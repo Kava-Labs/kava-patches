@@ -1,7 +1,7 @@
 From 3eacce07df319a35e4811d7a109b44eb86da65dc Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:10:14 -0700
-Subject: [PATCH 18/19] build: align Ethermint with the coordinated Kava
+Subject: [PATCH 18/22] build: align Ethermint with the coordinated Kava
  dependencies and Go 1.27
 
 ---

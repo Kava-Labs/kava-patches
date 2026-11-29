@@ -1,7 +1,7 @@
 From da27b7078f7af371b4c4f775cd77462efdac8bca Mon Sep 17 00:00:00 2001
 From: drklee3 <github@dlee.dev>
 Date: Thu, 30 Mar 2023 11:08:29 -0700
-Subject: [PATCH 01/19] Apply Kava patches on v0.21.0 (#16)
+Subject: [PATCH 01/22] Apply Kava patches on v0.21.0 (#16)
 
 * apply patch for base account to eth account conversion on contract (#5)
 

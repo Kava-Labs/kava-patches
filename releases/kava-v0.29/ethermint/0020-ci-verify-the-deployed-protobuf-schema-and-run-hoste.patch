@@ -1,0 +1,43 @@
+From 20eeb789ba75a50ac880603d6e6eab74d77b0486 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:21:57 -0700
+Subject: [PATCH 20/22] ci: verify the deployed protobuf schema and run hosted
+ Nix integration
+
+---
+ .github/workflows/proto.yml | 8 +++++++-
+ .github/workflows/test.yml  | 2 +-
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/proto.yml b/.github/workflows/proto.yml
+index 242d3afe92b11083f6a374dad7269d1f2c90204e..ce74270c53c4dddb80f9ba3348dce2dcc0215815 100644
+--- a/.github/workflows/proto.yml
++++ b/.github/workflows/proto.yml
+@@ -22,7 +22,13 @@ jobs:
+     steps:
+       - uses: actions/checkout@v3
+       - uses: bufbuild/buf-setup-action@v1.12.0
++      # The first replay starts at vanilla Ethermint. Its deployed Kava schema
++      # is the compatibility baseline until the release branch advances.
++      - uses: actions/checkout@v4
++        with:
++          ref: ${{ github.base_ref == 'kava/release/v0.29.0' && github.event.pull_request.base.sha == '768e30798e054114f5f9d3795022761a2dee9221' && 'v0.21.0-kava-v27.0' || github.event.pull_request.base.sha }}
++          path: compatibility-base
+       - uses: bufbuild/buf-breaking-action@v1
+         with:
+           input: "proto"
+-          against: "https://github.com/${{ github.repository }}.git#branch=${{ github.event.pull_request.base.ref }},ref=HEAD~1,subdir=proto"
++          against: compatibility-base/proto
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index 5ecbedb999f84d2bd56a0aec97f8a850797d9894..45315dd496ea3ebf48407c959f991ed9d0d49cda 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -107,7 +107,7 @@ jobs:
+       - name: "Tar debug files"
+         if: failure()
+         run: tar cfz debug_files.tar.gz -C /tmp/pytest-of-runner .
+-      - uses: actions/upload-artifact@v3
++      - uses: actions/upload-artifact@v4
+         if: failure()
+         with:
+           name: debug-files

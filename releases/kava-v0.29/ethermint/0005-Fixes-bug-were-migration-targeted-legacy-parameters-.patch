@@ -1,7 +1,7 @@
 From 333623a3346e7a77e51b6675046fb30251b70c5a Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Tue, 2 May 2023 08:04:14 -0700
-Subject: [PATCH 05/19] Fixes bug were migration targeted legacy parameters at
+Subject: [PATCH 05/22] Fixes bug were migration targeted legacy parameters at
  the wrong store (#21)
 
 key location; should have been using the params module store keys when

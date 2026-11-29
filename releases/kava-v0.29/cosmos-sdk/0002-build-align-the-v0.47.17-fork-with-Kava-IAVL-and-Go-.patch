@@ -1,7 +1,8 @@
 From 73124074bc816186e6bfeb1e9aa9a2f6aa8a8731 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:03:32 -0700
-Subject: [PATCH 2/8] build: align the v0.47.17 fork with Kava IAVL and Go 1.27
+Subject: [PATCH 02/10] build: align the v0.47.17 fork with Kava IAVL and Go
+ 1.27
 
 ---
  crypto/armor.go                 |   2 +-

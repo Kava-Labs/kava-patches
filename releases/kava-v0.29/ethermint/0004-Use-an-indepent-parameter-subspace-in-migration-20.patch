@@ -1,7 +1,7 @@
 From 53eabec246dc005a408579552a4b41b22a7e8119 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Mon, 1 May 2023 14:37:35 -0700
-Subject: [PATCH 04/19] Use an indepent parameter subspace in migration (#20)
+Subject: [PATCH 04/22] Use an indepent parameter subspace in migration (#20)
 
 * update the v3 store migration to use an independent subspace from the
 global set in order to not cause adverse affects when registerting the

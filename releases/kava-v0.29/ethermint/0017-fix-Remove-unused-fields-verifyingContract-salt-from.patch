@@ -1,7 +1,7 @@
 From d14363b7808bca3dc3382dcbb03cb93608b1f6d3 Mon Sep 17 00:00:00 2001
 From: drklee3 <github@dlee.dev>
 Date: Thu, 19 Sep 2024 11:42:35 -0700
-Subject: [PATCH 17/19] fix!: Remove unused fields verifyingContract & salt
+Subject: [PATCH 17/22] fix!: Remove unused fields verifyingContract & salt
  from EIP712 domain separator (#75)
 
 verifyingContract field is validated by MetaMask to be an address, but was expected to be a string. This field is unused so it is removed.

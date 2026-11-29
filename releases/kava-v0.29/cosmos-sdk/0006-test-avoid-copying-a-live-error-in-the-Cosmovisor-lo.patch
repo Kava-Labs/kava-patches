@@ -1,7 +1,7 @@
 From aa81e335026185258e9113ee64c94526c8d4e055 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:46:38 -0700
-Subject: [PATCH 6/8] test: avoid copying a live error in the Cosmovisor log
+Subject: [PATCH 06/10] test: avoid copying a live error in the Cosmovisor log
  capture
 
 ---

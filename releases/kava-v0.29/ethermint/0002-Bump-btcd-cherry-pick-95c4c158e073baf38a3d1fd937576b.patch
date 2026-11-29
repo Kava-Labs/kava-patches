@@ -1,7 +1,7 @@
 From 286a6db8d2f1def36dd26ff168a759cfb3d10811 Mon Sep 17 00:00:00 2001
 From: drklee3 <github@dlee.dev>
 Date: Tue, 11 Apr 2023 10:07:16 -0700
-Subject: [PATCH 02/19] Bump btcd, cherry-pick
+Subject: [PATCH 02/22] Bump btcd, cherry-pick
  95c4c158e073baf38a3d1fd937576befd77c2924 (#17)
 
 ---

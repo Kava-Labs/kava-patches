@@ -1,7 +1,7 @@
 From ac6c04325f3f6f99c6ceb2f528c4e2617ef1d54d Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Wed, 3 May 2023 17:05:33 -0700
-Subject: [PATCH 06/19] Nd unify legacy evm subspace usage (#22)
+Subject: [PATCH 06/22] Nd unify legacy evm subspace usage (#22)
 
 * enable registration of feemarket legacy param key table registration to
 prevent panics when using the feemarket keeper with a vanilla subspace

@@ -1,7 +1,7 @@
 From dcfa7badc658c7362f7a7760da01703bc5e5450f Mon Sep 17 00:00:00 2001
 From: Evgeniy Scherbina <evgeniy.shcherbina.es@gmail.com>
 Date: Tue, 1 Oct 2024 11:01:25 -0400
-Subject: [PATCH 15/19] fix: bug in evm-indexer (#77)
+Subject: [PATCH 15/22] fix: bug in evm-indexer (#77)
 
 * fix: fix bug in evm-indexer
 

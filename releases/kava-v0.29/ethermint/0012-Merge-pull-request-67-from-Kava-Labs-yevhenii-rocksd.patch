@@ -1,7 +1,7 @@
 From e0f641d4ed32575df370fcc93497219ea547cfd3 Mon Sep 17 00:00:00 2001
 From: Evgeniy Scherbina <evgeniy.shcherbina.es@gmail.com>
 Date: Tue, 16 Jul 2024 10:49:26 -0400
-Subject: [PATCH 12/19] Merge pull request #67 from
+Subject: [PATCH 12/22] Merge pull request #67 from
  Kava-Labs/yevhenii/rocksdb-metrics
 
 Import opendb and adjust dependencies accordingly

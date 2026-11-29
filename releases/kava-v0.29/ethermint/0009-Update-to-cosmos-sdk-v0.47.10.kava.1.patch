@@ -1,7 +1,7 @@
 From 85b3483dc59563d04c09db1ec8b3bcc41d40c610 Mon Sep 17 00:00:00 2001
 From: Draco <draco@dracoli.com>
 Date: Sun, 10 Mar 2024 11:44:03 -0400
-Subject: [PATCH 09/19] Update to cosmos-sdk v0.47.10.kava.1
+Subject: [PATCH 09/22] Update to cosmos-sdk v0.47.10.kava.1
 
 ---
  go.mod |  70 +++++++++++++++--------------

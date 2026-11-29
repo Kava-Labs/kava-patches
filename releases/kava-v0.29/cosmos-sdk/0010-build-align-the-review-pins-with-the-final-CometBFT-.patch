@@ -1,0 +1,99 @@
+From 3fea1bd549860776526b3fb8b56afa9625ce3e05 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:28:40 -0700
+Subject: [PATCH 10/10] build: align the review pins with the final CometBFT
+ feature branch
+
+---
+ go.mod        | 2 +-
+ go.sum        | 4 ++--
+ simapp/go.mod | 2 +-
+ simapp/go.sum | 4 ++--
+ tests/go.mod  | 2 +-
+ tests/go.sum  | 4 ++--
+ 6 files changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/go.mod b/go.mod
+index 34afbeb0920110eb9134f7f333a74ac1dd8248bb..04192fe262f13874b0889a69f5f285a930a5c4f6 100644
+--- a/go.mod
++++ b/go.mod
+@@ -194,7 +194,7 @@ replace (
+ 	// use cosmos fork of keyring
+ 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
+ 	// Use cometbft fork of tendermint
+-	github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3
++	github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea
+ 	github.com/cosmos/iavl => github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5
+ 	// dgrijalva/jwt-go is deprecated and doesn't receive security updates.
+ 	// TODO: remove it: https://github.com/cosmos/cosmos-sdk/issues/13134
+diff --git a/go.sum b/go.sum
+index ac85153a7bd927e4b3d598da52216a2bce06f5ff..559cd14be11fb7d0489f769a56b405a5b6898ad0 100644
+--- a/go.sum
++++ b/go.sum
+@@ -704,8 +704,8 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3 h1:7BbEVJYbGNuurZ+KK498D7m6RPqYJ6uHEr4dWdWro4s=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
++github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea h1:Dl3dpH6RclBK/gHDx22k8V3Nxot/XEaVOVXiVz2ga4M=
++github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+diff --git a/simapp/go.mod b/simapp/go.mod
+index a52fb11a443a167dada2f95680087c8f7b876730..1137a82318bdd148b9abb8266bf03e7a76726726 100644
+--- a/simapp/go.mod
++++ b/simapp/go.mod
+@@ -199,7 +199,7 @@ replace (
+ 	github.com/syndtr/goleveldb => github.com/informalsystems/goleveldb v0.0.0-20240822155617-8112573615f8
+ )
+ 
+-replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3
++replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea
+ 
+ replace github.com/dgrijalva/jwt-go => github.com/golang-jwt/jwt/v4 v4.4.2
+ 
+diff --git a/simapp/go.sum b/simapp/go.sum
+index 7915164571a810eb3000db40b318ed38c879d8c4..38442fb50426180cd6d297cb1cce1b7411f48cce 100644
+--- a/simapp/go.sum
++++ b/simapp/go.sum
+@@ -702,8 +702,8 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3 h1:7BbEVJYbGNuurZ+KK498D7m6RPqYJ6uHEr4dWdWro4s=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
++github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea h1:Dl3dpH6RclBK/gHDx22k8V3Nxot/XEaVOVXiVz2ga4M=
++github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+diff --git a/tests/go.mod b/tests/go.mod
+index 9b870533d102f93a53b6dcfa72b65bc2936acc1b..813c7ee408607283ccb4aad1e650786d5de2b3bf 100644
+--- a/tests/go.mod
++++ b/tests/go.mod
+@@ -200,7 +200,7 @@ replace (
+ 	github.com/gin-gonic/gin => github.com/gin-gonic/gin v1.9.0
+ )
+ 
+-replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3
++replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea
+ 
+ replace github.com/dgrijalva/jwt-go => github.com/golang-jwt/jwt/v4 v4.4.2
+ 
+diff --git a/tests/go.sum b/tests/go.sum
+index b240a8de20c243982104fa129cc8b6d8f15830cf..eb5ab9d8f53025ffdbc441ba11a77efdab59db41 100644
+--- a/tests/go.sum
++++ b/tests/go.sum
+@@ -702,8 +702,8 @@ github.com/jstemmer/go-junit-report v0.9.1/go.mod h1:Brl9GWCQeLvo8nXZwPNNblvFj/X
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3 h1:7BbEVJYbGNuurZ+KK498D7m6RPqYJ6uHEr4dWdWro4s=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129180949-62fdc1c466d3/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
++github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea h1:Dl3dpH6RclBK/gHDx22k8V3Nxot/XEaVOVXiVz2ga4M=
++github.com/kava-labs/cometbft v0.37.19-0.20261129182157-3343f4c7eeea/go.mod h1:t/BvwfSJKt2HUHX01L6y1+uw+LOoxU6hFj447wOB5IA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=

@@ -1,7 +1,7 @@
 From 76a3841b083c994a4d9e32a9e8dd1a5826a38501 Mon Sep 17 00:00:00 2001
 From: Evgeniy Scherbina <evgeniy.shcherbina.es@gmail.com>
 Date: Fri, 19 Jul 2024 14:49:50 -0400
-Subject: [PATCH 14/19] Upgrade opendb (#71)
+Subject: [PATCH 14/22] Upgrade opendb (#71)
 
 ---
  go.mod         | 2 +-

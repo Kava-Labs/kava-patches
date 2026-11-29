@@ -1,7 +1,7 @@
 From a3dc4ae2d22ae4a6c41db1e0c9151359a137ffa4 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sun, 29 Nov 2026 11:13:48 -0700
-Subject: [PATCH 8/8] build: test publicly fetchable CometBFT and IAVL
+Subject: [PATCH 08/10] build: test publicly fetchable CometBFT and IAVL
  candidate commits
 
 ---

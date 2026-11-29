@@ -1,7 +1,7 @@
 From 6b034a68b5936e4e1bba27a24689f09ef54506b3 Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sat, 28 Nov 2026 15:44:27 -0700
-Subject: [PATCH 5/8] test: run each SDK module and synchronize snapshot and
+Subject: [PATCH 05/10] test: run each SDK module and synchronize snapshot and
  upgrade fixtures
 
 ---
