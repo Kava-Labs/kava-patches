@@ -6,15 +6,15 @@
     "tree": "6cef4765e5530da802fa519d9cf6b41828d42950"
   },
   "cosmos-sdk": {
-    "base": "98442c371d74ed08a8a8b8897629295d51302ba6",
+    "base": "01e12e9454b31e10cb98e383bd157a6e78ee9c65",
     "fork": "https://github.com/Kava-Labs/cosmos-sdk.git",
-    "review_commit": "f00f584fbddcfd04891f4413cc09a4939f2529b4",
-    "tree": "3b86918956b667ee8e3e954482dd1bbe3bcd85f2"
+    "review_commit": "94b548fc214569d482c956bfe747b6e7d38eb5e9",
+    "tree": "9e1059ad6a61e31547ee8fc9423edd9e2f2935ab"
   },
   "ethermint": {
-    "base": "515456b3778568bbb68e71c411720de5b63c6c2d",
+    "base": "43b71555a1149440ad67e0220f337dd2c8897d62",
     "fork": "https://github.com/Kava-Labs/ethermint.git",
-    "review_commit": "4fe573446280c8c226862719c8b2adfc99f7c671",
-    "tree": "40252d3c7747e5ac9808bbc51515a00cb708121d"
+    "review_commit": "7c9abe63ff4f86bef9cba4cad7dd208b26e9a98d",
+    "tree": "847d16c1a55d0658876216582272975956816c0d"
   }
 }
