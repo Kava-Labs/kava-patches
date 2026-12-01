@@ -22,9 +22,11 @@ CometBFT patches 7–9 update the eight modules identified by the standalone sca
 
 IAVL patch 8 corrects the three upstream fixtures that launched concurrent writes to one mutable tree. It exercises each iterator API on a committed snapshot while one writer updates the working tree. The full unrestricted race suite, native and 386 suites, lint, and SDK store race tests pass locally. The deployed and candidate forks exchanged real databases in 16 combinations with matching roots and serialized membership and non-membership proofs through reopen, rollback, and pruning. The seventh patch remains a replay checkpoint for the original production port. [Integrated IAVL test PR](https://github.com/Kava-Labs/iavl/pull/5)
 
+The merged CometBFT tooling patches 11–15 apply after the four security commits. Patch 6 reproduces the merged production replay. Patch 10 reproduces the original security review. The complete series matches the rebased release PR, including its Go 1.27 linter and tested mempool, light client and block-sync fixtures. [Tooling review](https://github.com/Kava-Labs/cometbft/pull/8) · [Release review](https://github.com/Kava-Labs/cometbft/pull/9)
+
 ## Reviewing and releasing
 
-Four additional test and lint patches have separate review bases. Their own series verifies the public PR trees and keeps the release series aligned with the commits Kava consumes. [Tooling patches and verification](../kava-v0.29-review-tools/)
+Cosmos SDK and Ethermint retain separate test and lint review bases. Their own series verifies the public PR trees and keeps the release series aligned with the commits Kava consumes. [Tooling patches and verification](../kava-v0.29-review-tools/)
 
 Run `python3 scripts/verify-release.py releases/kava-v0.29` from the registry root. For an offline replay, append `--local /path/to/kavalabs` pointing to clones containing the vendor tags and review commits. The verifier fetches the recorded inputs into a temporary checkout, runs each patch through `git am`, and checks the final tree against the actual fork commit.
 

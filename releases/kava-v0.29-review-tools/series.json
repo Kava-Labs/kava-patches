@@ -1,10 +1,4 @@
 {
-  "cometbft": {
-    "base": "b251b16811f3ea9ff6f0e5f33d5ce410d6756143",
-    "fork": "https://github.com/Kava-Labs/cometbft.git",
-    "review_commit": "dd4f2df752a98ce1305aebe36dd0e0e0156a711e",
-    "tree": "6e3540a03cf1356678ece4e35fd33660dc42d34c"
-  },
   "cosmos-sdk": {
     "base": "01e12e9454b31e10cb98e383bd157a6e78ee9c65",
     "fork": "https://github.com/Kava-Labs/cosmos-sdk.git",
