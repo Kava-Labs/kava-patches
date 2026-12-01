@@ -21,8 +21,11 @@
     "deployed": "v1.2.0-kava.2",
     "release_branch": "release/v1.2.9-kava-v0.29-x",
     "planned_tag": "v1.2.9-kava.1",
-    "review_commit": "50291d68ddd51a097b38213caf3522413614e450",
-    "tree": "75ca73539faffd05a6d94bc26c9ca9d44141b5b4"
+    "review_commit": "a3611eb040042779abf8c27d11d88f66f161c9f1",
+    "tree": "0420022c3f9ea823303647ba0e5f880d56a8ec20",
+    "checkpoints": {
+      "7": "75ca73539faffd05a6d94bc26c9ca9d44141b5b4"
+    }
   },
   "cosmos-sdk": {
     "upstream": "https://github.com/cosmos/cosmos-sdk.git",
