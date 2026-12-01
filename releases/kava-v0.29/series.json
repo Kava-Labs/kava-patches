@@ -7,12 +7,13 @@
     "deployed": "v0.37.18-kava.1",
     "release_branch": "kava-v0.37.18-release-2-x",
     "planned_tag": "v0.37.18-kava.2",
-    "review_commit": "6f35bcdfa8307fb30c74d37b995203a5647f599e",
-    "tree": "6e3540a03cf1356678ece4e35fd33660dc42d34c",
+    "review_commit": "e1429949317e515e77e1530a94b59402323ffea8",
+    "tree": "50f38e5632678072d49ea2ecb8f31f06fd816e16",
     "checkpoints": {
       "1": "adcc1be082079e98f8a0e38ff3f176529c7be5dc",
       "6": "514de5e74beccdea5c008bcba44cb7c00ecba719",
-      "10": "9261fcc0334582ff213551eddd86571bbd9b55f3"
+      "10": "9261fcc0334582ff213551eddd86571bbd9b55f3",
+      "15": "6e3540a03cf1356678ece4e35fd33660dc42d34c"
     }
   },
   "iavl": {

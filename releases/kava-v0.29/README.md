@@ -22,7 +22,7 @@ CometBFT patches 7–9 update the eight modules identified by the standalone sca
 
 IAVL patch 8 corrects the three upstream fixtures that launched concurrent writes to one mutable tree. It exercises each iterator API on a committed snapshot while one writer updates the working tree. The full unrestricted race suite, native and 386 suites, lint, and SDK store race tests pass locally. The deployed and candidate forks exchanged real databases in 16 combinations with matching roots and serialized membership and non-membership proofs through reopen, rollback, and pruning. The seventh patch remains a replay checkpoint for the original production port. [Integrated IAVL test PR](https://github.com/Kava-Labs/iavl/pull/5)
 
-The merged CometBFT tooling patches 11–15 apply after the four security commits. Patch 6 reproduces the merged production replay. Patch 10 reproduces the original security review. The complete series matches the rebased release PR, including its Go 1.27 linter and tested mempool, light client and block-sync fixtures. [Tooling review](https://github.com/Kava-Labs/cometbft/pull/8) · [Release review](https://github.com/Kava-Labs/cometbft/pull/9)
+The merged CometBFT tooling patches 11–15 apply after the four security commits. Patch 6 reproduces the merged production replay. Patch 10 reproduces the original security review. Patch 15 reproduces the merged tooling tree. Patch 16 keeps the test peer alive while the private-validator read deadline expires. The complete series matches the release PR. [Tooling review](https://github.com/Kava-Labs/cometbft/pull/8) · [Release review](https://github.com/Kava-Labs/cometbft/pull/9)
 
 ## Reviewing and releasing
 
