@@ -1,9 +1,9 @@
 {
   "cometbft": {
-    "base": "3343f4c7eeead00ee9495bed3ffa993c63344769",
+    "base": "b251b16811f3ea9ff6f0e5f33d5ce410d6756143",
     "fork": "https://github.com/Kava-Labs/cometbft.git",
-    "review_commit": "8ee0af096e8b334006b728afa3456dc300014649",
-    "tree": "6cef4765e5530da802fa519d9cf6b41828d42950"
+    "review_commit": "980524152a865a693cd0b00aae6c1374aff8f67f",
+    "tree": "2727c66f77009d6d4c73948b880e6106c19686b4"
   },
   "cosmos-sdk": {
     "base": "01e12e9454b31e10cb98e383bd157a6e78ee9c65",

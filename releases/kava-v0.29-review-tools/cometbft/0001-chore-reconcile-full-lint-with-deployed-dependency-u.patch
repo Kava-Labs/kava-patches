@@ -1,52 +1,51 @@
-From 31238faf99720aae602927f64f1b8baac1661581 Mon Sep 17 00:00:00 2001
+From f3b2187c88fd23c1f99d7fa0bed0d87671869d6e Mon Sep 17 00:00:00 2001
 From: Nick DeLuca <nickdeluca08@gmail.com>
 Date: Sun, 29 Nov 2026 11:32:22 -0700
 Subject: [PATCH] chore: reconcile full lint with deployed dependency usage
 
 ---
- .golangci.yml         | 20 ++++++++++++++++++++
+ .golangci.yml         | 19 +++++++++++++++++++
  light/detector.go     |  2 +-
  state/helpers_test.go |  2 +-
- 3 files changed, 22 insertions(+), 2 deletions(-)
+ 3 files changed, 21 insertions(+), 2 deletions(-)
 
 diff --git a/.golangci.yml b/.golangci.yml
-index a9831f6cf8f26e3ba0bc4e322d273edbaca22671..3a641843dffecec2f1c6b8a5f7466f248a3cae64 100644
+index f43cca7b5d0c1d23bf11de9e8ed7b7bf0ee6fd6b..1df3bc5c5a4031b878afe4413b7ba35e0e04b75e 100644
 --- a/.golangci.yml
 +++ b/.golangci.yml
-@@ -78,6 +78,21 @@ linters-settings:
-           - github.com/spf13
-           - github.com/stretchr/testify/require
-           - github.com/syndtr/goleveldb
-+          - golang.org/x/crypto/chacha20poly1305$
-+          - golang.org/x/crypto/curve25519$
-+          - golang.org/x/crypto/ed25519$
-+          - golang.org/x/crypto/hkdf$
-+          - golang.org/x/crypto/nacl/box$
-+          - golang.org/x/crypto/nacl/secretbox$
-+          - golang.org/x/crypto/openpgp/armor$
-+          - golang.org/x/crypto/ripemd160$
-+          - golang.org/x/net/context$
-+          - golang.org/x/net/netutil$
-+          - golang.org/x/sync/semaphore$
-+          - gonum.org/v1/gonum/stat$
-+          - google.golang.org/grpc$
-+          - google.golang.org/protobuf/proto$
-+          - google.golang.org/protobuf/types/known/timestamppb$
-       test:
-         files:
-           - "$test"
-@@ -100,6 +115,11 @@ linters-settings:
-           - github.com/prometheus/client_golang/prometheus/promhttp
-           - github.com/spf13
-           - github.com/stretchr/testify
-+          - golang.org/x/crypto/bcrypt$
-+          - golang.org/x/crypto/chacha20poly1305$
-+          - golang.org/x/net/context$
-+          - google.golang.org/grpc$
-+          - google.golang.org/protobuf/types/known/timestamppb$
- 
-   revive:
-     enable-all-rules: true
+@@ -55,6 +55,20 @@ linters:
+             - github.com/spf13
+             - github.com/stretchr/testify/require
+             - github.com/syndtr/goleveldb
++            - golang.org/x/crypto/chacha20poly1305$
++            - golang.org/x/crypto/curve25519$
++            - golang.org/x/crypto/ed25519$
++            - golang.org/x/crypto/hkdf$
++            - golang.org/x/crypto/nacl/box$
++            - golang.org/x/crypto/nacl/secretbox$
++            - golang.org/x/crypto/ripemd160$
++            - golang.org/x/net/context$
++            - golang.org/x/net/netutil$
++            - golang.org/x/sync/semaphore$
++            - gonum.org/v1/gonum/stat$
++            - google.golang.org/grpc$
++            - google.golang.org/protobuf/proto$
++            - google.golang.org/protobuf/types/known/timestamppb$
+         test:
+           files:
+             - $test
+@@ -77,6 +91,11 @@ linters:
+             - github.com/prometheus/client_golang/prometheus/promhttp
+             - github.com/spf13
+             - github.com/stretchr/testify
++            - golang.org/x/crypto/bcrypt$
++            - golang.org/x/crypto/chacha20poly1305$
++            - golang.org/x/net/context$
++            - google.golang.org/grpc$
++            - google.golang.org/protobuf/types/known/timestamppb$
+     dogsled:
+       max-blank-identifiers: 3
+     gosec:
 diff --git a/light/detector.go b/light/detector.go
 index d50f692688ba4c3e07a3fe5022641e3a0bea58a9..8892a18b6f0c4240cd217e1ee0755e75ff6465bf 100644
 --- a/light/detector.go
