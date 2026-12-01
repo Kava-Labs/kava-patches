@@ -1,0 +1,377 @@
+From dd4f2df752a98ce1305aebe36dd0e0e0156a711e Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 15:13:53 -0700
+Subject: [PATCH] test: observe peer shutdown and block sync on owned fixtures
+
+---
+ blocksync/reactor_test.go  | 111 ++++++++++++-------------------------
+ mempool/v0/reactor_test.go | 101 ++++++++++++---------------------
+ p2p/test_util.go           |   6 ++
+ 3 files changed, 76 insertions(+), 142 deletions(-)
+
+diff --git a/blocksync/reactor_test.go b/blocksync/reactor_test.go
+index 703685da16fac08977d32b2809b37cf3b83ed667..0f9a398d4155d6f753a1da89340a1bb0a333238e 100644
+--- a/blocksync/reactor_test.go
++++ b/blocksync/reactor_test.go
+@@ -208,92 +208,53 @@ func TestNoBlockResponse(t *testing.T) {
+ 	}
+ }
+ 
+-// NOTE: This is too hard to test without
+-// an easy way to add test peer to switch
+-// or without significant refactoring of the module.
+-// Alternatively we could actually dial a TCP conn but
+-// that seems extreme.
+ func TestBadBlockStopsPeer(t *testing.T) {
+ 	config = cfg.ResetTestRoot("blockchain_reactor_test")
+ 	defer os.RemoveAll(config.RootDir)
+ 	genDoc, privVals := randGenesisDoc(1, false, 30)
+-
+-	maxBlockHeight := int64(148)
+-
+-	// Other chain needs a different validator set
+ 	otherGenDoc, otherPrivVals := randGenesisDoc(1, false, 30)
+-	otherChain := newReactor(t, log.TestingLogger(), otherGenDoc, otherPrivVals, maxBlockHeight)
+-
+-	defer func() {
+-		err := otherChain.reactor.Stop()
+-		require.Error(t, err)
+-		err = otherChain.app.Stop()
+-		require.NoError(t, err)
+-	}()
+-
+-	reactorPairs := make([]ReactorPair, 4, 5)
+-
+-	reactorPairs[0] = newReactor(t, log.TestingLogger(), genDoc, privVals, maxBlockHeight)
+-	reactorPairs[1] = newReactor(t, log.TestingLogger(), genDoc, privVals, 0)
+-	reactorPairs[2] = newReactor(t, log.TestingLogger(), genDoc, privVals, 0)
+-	reactorPairs[3] = newReactor(t, log.TestingLogger(), genDoc, privVals, 0)
+-
+-	switches := p2p.MakeConnectedSwitches(config.P2P, 4, func(i int, s *p2p.Switch) *p2p.Switch {
+-		s.AddReactor("BLOCKCHAIN", reactorPairs[i].reactor)
+-		return s
+-	}, p2p.Connect2Switches)
+-
+-	defer func() {
+-		for _, r := range reactorPairs {
+-			err := r.reactor.Stop()
+-			require.NoError(t, err)
+-
+-			err = r.app.Stop()
+-			require.NoError(t, err)
++	const maxBlockHeight = int64(148)
++	const otherPeer, newcomer = 3, 4
++
++	reactors := []ReactorPair{
++		newReactor(t, log.TestingLogger(), genDoc, privVals, maxBlockHeight),
++		newReactor(t, log.TestingLogger(), genDoc, privVals, 0),
++		newReactor(t, log.TestingLogger(), genDoc, privVals, 0),
++		newReactor(t, log.TestingLogger(), otherGenDoc, otherPrivVals, maxBlockHeight),
++		newReactor(t, log.TestingLogger(), genDoc, privVals, 0),
++	}
++	switches := p2p.MakeConnectedSwitches(config.P2P, len(reactors), func(i int, sw *p2p.Switch) *p2p.Switch {
++		sw.AddReactor("BLOCKCHAIN", reactors[i].reactor)
++		return sw
++	}, func(switches []*p2p.Switch, i, j int) {
++		if i < otherPeer && j < otherPeer {
++			p2p.Connect2Switches(switches, i, j)
+ 		}
+-	}()
+-
+-	for {
+-		time.Sleep(1 * time.Second)
+-		caughtUp := true
+-		for _, r := range reactorPairs {
+-			if !r.reactor.pool.IsCaughtUp() {
+-				caughtUp = false
+-			}
++	})
++	defer func() {
++		for _, sw := range switches {
++			assert.NoError(t, p2p.StopTestSwitch(sw))
+ 		}
+-		if caughtUp {
+-			break
++		for _, r := range reactors {
++			assert.NoError(t, r.app.Stop())
+ 		}
+-	}
+-
+-	// at this time, reactors[0-3] is the newest
+-	assert.Equal(t, 3, reactorPairs[1].reactor.Switch.Peers().Size())
+-
+-	// Mark reactorPairs[3] as an invalid peer. Fiddling with .store without a mutex is a data
+-	// race, but can't be easily avoided.
+-	reactorPairs[3].reactor.store = otherChain.reactor.store
+-
+-	lastReactorPair := newReactor(t, log.TestingLogger(), genDoc, privVals, 0)
+-	reactorPairs = append(reactorPairs, lastReactorPair)
+-
+-	switches = append(switches, p2p.MakeConnectedSwitches(config.P2P, 1, func(i int, s *p2p.Switch) *p2p.Switch {
+-		s.AddReactor("BLOCKCHAIN", reactorPairs[len(reactorPairs)-1].reactor)
+-		return s
+-	}, p2p.Connect2Switches)...)
+-
+-	for i := 0; i < len(reactorPairs)-1; i++ {
+-		p2p.Connect2Switches(switches, i, len(reactorPairs)-1)
+-	}
++	}()
+ 
+-	for {
+-		if lastReactorPair.reactor.pool.IsCaughtUp() || lastReactorPair.reactor.Switch.Peers().Size() == 0 {
+-			break
+-		}
++	// The newcomer must actually receive blocks from the independent chain
++	// before any of its own chain's peers can satisfy the same requests.
++	p2p.Connect2Switches(switches, otherPeer, newcomer)
++	peers := switches[newcomer].Peers()
++	otherID := switches[otherPeer].NodeInfo().ID()
++	require.Eventually(t, func() bool { return peers.Get(otherID) == nil }, 30*time.Second, 10*time.Millisecond)
++	require.Zero(t, reactors[newcomer].reactor.store.Height())
+ 
+-		time.Sleep(1 * time.Second)
++	for i := 0; i < otherPeer; i++ {
++		p2p.Connect2Switches(switches, i, newcomer)
+ 	}
+-
+-	assert.True(t, lastReactorPair.reactor.Switch.Peers().Size() < len(reactorPairs)-1)
++	// Block sync uses the next block's commit to verify the previous block.
++	store := reactors[newcomer].reactor.store
++	require.Eventually(t, func() bool { return store.Height() == maxBlockHeight-1 }, 30*time.Second, 10*time.Millisecond)
++	require.Equal(t, reactors[0].reactor.store.LoadBlockMeta(maxBlockHeight-1).BlockID, store.LoadBlockMeta(maxBlockHeight-1).BlockID)
+ }
+ 
+ type testApp struct {
+diff --git a/mempool/v0/reactor_test.go b/mempool/v0/reactor_test.go
+index 91a49c220c8090797721703919906fb8c5c35ddd..e93da71e8f28279c1e6cba5340f3b5a3a08bff45 100644
+--- a/mempool/v0/reactor_test.go
++++ b/mempool/v0/reactor_test.go
+@@ -3,12 +3,14 @@ package v0
+ import (
+ 	"encoding/hex"
+ 	"errors"
++	"expvar"
+ 	"net"
+ 	"sync"
+ 	"testing"
+ 	"time"
+ 
+ 	"github.com/fortytw2/leaktest"
++	"github.com/go-kit/kit/metrics"
+ 	"github.com/go-kit/log/term"
+ 	"github.com/stretchr/testify/assert"
+ 	"github.com/stretchr/testify/require"
+@@ -48,14 +50,7 @@ func TestReactorBroadcastTxsMessage(t *testing.T) {
+ 	// replace Connect2Switches (full mesh) with a func, which connects first
+ 	// reactor to others and nothing else, this test should also pass with >2 reactors.
+ 	const N = 2
+-	reactors := makeAndConnectReactors(config, N)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	reactors, _ := makeAndConnectReactors(t, config, N)
+ 	for _, r := range reactors {
+ 		for _, peer := range r.Switch.Peers().List() {
+ 			peer.Set(types.PeerStateKey, peerState{1})
+@@ -70,14 +65,7 @@ func TestReactorBroadcastTxsMessage(t *testing.T) {
+ func TestReactorConcurrency(t *testing.T) {
+ 	config := cfg.TestConfig()
+ 	const N = 2
+-	reactors := makeAndConnectReactors(config, N)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	reactors, _ := makeAndConnectReactors(t, config, N)
+ 	for _, r := range reactors {
+ 		for _, peer := range r.Switch.Peers().List() {
+ 			peer.Set(types.PeerStateKey, peerState{1})
+@@ -132,14 +120,7 @@ func TestReactorConcurrency(t *testing.T) {
+ func TestReactorNoBroadcastToSender(t *testing.T) {
+ 	config := cfg.TestConfig()
+ 	const N = 2
+-	reactors := makeAndConnectReactors(config, N)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	reactors, _ := makeAndConnectReactors(t, config, N)
+ 	for _, r := range reactors {
+ 		for _, peer := range r.Switch.Peers().List() {
+ 			peer.Set(types.PeerStateKey, peerState{1})
+@@ -155,14 +136,7 @@ func TestReactor_MaxTxBytes(t *testing.T) {
+ 	config := cfg.TestConfig()
+ 
+ 	const N = 2
+-	reactors := makeAndConnectReactors(config, N)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	reactors, _ := makeAndConnectReactors(t, config, N)
+ 	for _, r := range reactors {
+ 		for _, peer := range r.Switch.Peers().List() {
+ 			peer.Set(types.PeerStateKey, peerState{1})
+@@ -193,22 +167,16 @@ func TestBroadcastTxForPeerStopsWhenPeerStops(t *testing.T) {
+ 
+ 	config := cfg.TestConfig()
+ 	const N = 2
+-	reactors := makeAndConnectReactors(config, N)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	t.Cleanup(leaktest.CheckTimeout(t, 10*time.Second))
++	reactors, active := makeAndConnectReactors(t, config, N)
++	require.Eventually(t, func() bool { return active.Value() == 2 }, 10*time.Second, time.Millisecond)
+ 
+ 	// stop peer
+ 	sw := reactors[1].Switch
+ 	sw.StopPeerForError(sw.Peers().List()[0], errors.New("some reason"))
+ 
+-	// check that we are not leaking any go-routines
+-	// i.e. broadcastTxRoutine finishes when peer is stopped
+-	leaktest.CheckTimeout(t, 10*time.Second)()
++	// Both broadcast routines must exit before the fixture closes its switches.
++	require.Eventually(t, func() bool { return active.Value() == 0 }, 10*time.Second, time.Millisecond)
+ }
+ 
+ func TestBroadcastTxForPeerStopsWhenReactorStops(t *testing.T) {
+@@ -218,7 +186,9 @@ func TestBroadcastTxForPeerStopsWhenReactorStops(t *testing.T) {
+ 
+ 	config := cfg.TestConfig()
+ 	const N = 2
+-	reactors := makeAndConnectReactors(config, N)
++	t.Cleanup(leaktest.CheckTimeout(t, 10*time.Second))
++	reactors, active := makeAndConnectReactors(t, config, N)
++	require.Eventually(t, func() bool { return active.Value() == 2 }, 10*time.Second, time.Millisecond)
+ 
+ 	// stop reactors
+ 	for _, r := range reactors {
+@@ -227,9 +197,8 @@ func TestBroadcastTxForPeerStopsWhenReactorStops(t *testing.T) {
+ 		}
+ 	}
+ 
+-	// check that we are not leaking any go-routines
+-	// i.e. broadcastTxRoutine finishes when reactor is stopped
+-	leaktest.CheckTimeout(t, 10*time.Second)()
++	// Both broadcast routines must exit before the fixture closes its switches.
++	require.Eventually(t, func() bool { return active.Value() == 0 }, 10*time.Second, time.Millisecond)
+ }
+ 
+ func TestMempoolIDsBasic(t *testing.T) {
+@@ -272,14 +241,7 @@ func TestMempoolIDsPanicsIfNodeRequestsOvermaxActiveIDs(t *testing.T) {
+ func TestDontExhaustMaxActiveIDs(t *testing.T) {
+ 	config := cfg.TestConfig()
+ 	const N = 1
+-	reactors := makeAndConnectReactors(config, N)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	reactors, _ := makeAndConnectReactors(t, config, N)
+ 	reactor := reactors[0]
+ 
+ 	for i := 0; i < mempool.MaxActiveIDs+1; i++ {
+@@ -302,14 +264,7 @@ func TestDontExhaustMaxActiveIDs(t *testing.T) {
+ func TestMempoolReactorMaxActiveOutboundConnections(t *testing.T) {
+ 	config := cfg.TestConfig()
+ 	config.Mempool.ExperimentalMaxGossipConnectionsToNonPersistentPeers = 1
+-	reactors := makeAndConnectReactors(config, 4)
+-	defer func() {
+-		for _, r := range reactors {
+-			if err := r.Stop(); err != nil {
+-				assert.NoError(t, err)
+-			}
+-		}
+-	}()
++	reactors, _ := makeAndConnectReactors(t, config, 4)
+ 	for _, r := range reactors {
+ 		for _, peer := range r.Switch.Peers().List() {
+ 			peer.Set(types.PeerStateKey, peerState{1})
+@@ -352,26 +307,38 @@ func mempoolLogger() log.Logger {
+ 	})
+ }
+ 
++type broadcastGauge struct{ expvar.Float }
++
++func (g *broadcastGauge) With(...string) metrics.Gauge { return g }
++
+ // connect N mempool reactors through N switches
+-func makeAndConnectReactors(config *cfg.Config, n int) []*Reactor {
++func makeAndConnectReactors(t *testing.T, config *cfg.Config, n int) ([]*Reactor, *broadcastGauge) {
++	t.Helper()
++	active := new(broadcastGauge)
+ 	reactors := make([]*Reactor, n)
+ 	logger := mempoolLogger()
+ 	for i := 0; i < n; i++ {
+ 		app := kvstore.NewApplication()
+ 		cc := proxy.NewLocalClientCreator(app)
+ 		mempool, cleanup := newMempoolWithApp(cc)
+-		defer cleanup()
++		t.Cleanup(cleanup)
++		mempool.metrics.ActiveOutboundConnections = active
+ 
+ 		reactors[i] = NewReactor(config.Mempool, mempool) // so we dont start the consensus states
+ 		reactors[i].SetLogger(logger.With("validator", i))
+ 	}
+ 
+-	p2p.MakeConnectedSwitches(config.P2P, n, func(i int, s *p2p.Switch) *p2p.Switch {
++	switches := p2p.MakeConnectedSwitches(config.P2P, n, func(i int, s *p2p.Switch) *p2p.Switch {
+ 		s.AddReactor("MEMPOOL", reactors[i])
+ 		return s
+ 
+ 	}, p2p.Connect2Switches)
+-	return reactors
++	t.Cleanup(func() {
++		for _, sw := range switches {
++			assert.NoError(t, p2p.StopTestSwitch(sw))
++		}
++	})
++	return reactors, active
+ }
+ 
+ func newUniqueTxs(n int) types.Txs {
+diff --git a/p2p/test_util.go b/p2p/test_util.go
+index 2941c102d7c03d8c983dec5200c4bbd71bcd1c0e..2f4ddc8daec0a92cbc4fb51a3a30cd7fbfa5face 100644
+--- a/p2p/test_util.go
++++ b/p2p/test_util.go
+@@ -1,6 +1,7 @@
+ package p2p
+ 
+ import (
++	"errors"
+ 	"fmt"
+ 	"net"
+ 	"time"
+@@ -219,6 +220,11 @@ func MakeSwitch(
+ 	return sw
+ }
+ 
++// StopTestSwitch stops a switch created by MakeSwitch and closes its test network listener.
++func StopTestSwitch(sw *Switch) error {
++	return errors.Join(sw.Stop(), sw.transport.(*MultiplexTransport).Close())
++}
++
+ func testInboundPeerConn(
+ 	conn net.Conn,
+ 	config *config.P2PConfig,

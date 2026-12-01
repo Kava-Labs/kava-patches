@@ -4,7 +4,7 @@ These additional patches start at the public fork commit targeted by each toolin
 
 | Fork | Review base | Changes |
 | --- | --- | --- |
-| CometBFT | Security PR #9 | Four commits carry forward the v0.37 lint rules on Go 1.27 and stabilize the mempool and light client fixtures. [Tooling #8](https://github.com/Kava-Labs/cometbft/pull/8) · [Security #9](https://github.com/Kava-Labs/cometbft/pull/9) |
+| CometBFT | Security PR #9 | Five commits carry forward the v0.37 lint rules on Go 1.27 and stabilize the mempool, light client and block sync fixtures. [Tooling #8](https://github.com/Kava-Labs/cometbft/pull/8) · [Security #9](https://github.com/Kava-Labs/cometbft/pull/9) |
 | Cosmos SDK | Security PR #562 | The test network allows time for the first block and releases resources after failed validator startup. The simapp regression starts a second network after an occupied port. [Test harness #563](https://github.com/Kava-Labs/cosmos-sdk/pull/563) |
 | Ethermint | Security PR #89 | The original full-lint cleanup commit reproduces the tree of the restacked PR when applied to the security head. [Lint #87](https://github.com/Kava-Labs/ethermint/pull/87) |
 
