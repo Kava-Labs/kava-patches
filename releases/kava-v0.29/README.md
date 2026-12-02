@@ -24,6 +24,8 @@ IAVL patch 8 corrects the three upstream fixtures that launched concurrent write
 
 The merged CometBFT tooling patches 11–15 apply after the four security commits. Patch 6 reproduces the merged production replay. Patch 10 reproduces the original security review. Patch 15 reproduces the merged tooling tree. Patch 16 keeps the test peer alive while the private-validator read deadline expires. The complete series matches the release PR. [Tooling review](https://github.com/Kava-Labs/cometbft/pull/8) · [Release review](https://github.com/Kava-Labs/cometbft/pull/9)
 
+SDK patches 19–24 fold the reviewed tooling child into the release replay. They cover startup recovery, staking transaction confirmation, the upstream Staticmajor removal and the Go 1.27 lint inventory. The 18th patch reproduces the security head before the child merged. [SDK tooling review](https://github.com/Kava-Labs/cosmos-sdk/pull/563)
+
 ## Reviewing and releasing
 
 Cosmos SDK and Ethermint retain separate test and lint review bases. Their own series verifies the public PR trees and keeps the release series aligned with the commits Kava consumes. [Tooling patches and verification](../kava-v0.29-review-tools/)
