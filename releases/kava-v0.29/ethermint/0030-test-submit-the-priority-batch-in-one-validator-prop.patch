@@ -1,0 +1,51 @@
+From 918e942ad69c754420f13465894473ea0c240dcb Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 20:34:12 -0700
+Subject: [PATCH] test: submit the priority batch in one validator proposal
+ window
+
+---
+ tests/integration_tests/test_priority.py | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/tests/integration_tests/test_priority.py b/tests/integration_tests/test_priority.py
+index c505f7a58946bbb41c642acb63b8a8cdc28d57d5..4f097c5e6dcec3a908740e6f674fb1e0b0989146 100644
+--- a/tests/integration_tests/test_priority.py
++++ b/tests/integration_tests/test_priority.py
+@@ -3,7 +3,14 @@ import sys
+ import pytest
+ 
+ from .network import setup_ethermint
+-from .utils import ADDRS, KEYS, eth_to_bech32, sign_transaction, wait_for_new_blocks
++from .utils import (
++    ADDRS,
++    KEYS,
++    eth_to_bech32,
++    sign_transaction,
++    wait_for_block,
++    wait_for_new_blocks,
++)
+ 
+ PRIORITY_REDUCTION = 1000000
+ 
+@@ -104,6 +111,11 @@ def test_priority(ethermint):
+     assert expect_priorities == [0, 200000, 400000, 600000]
+ 
+     signed = [sign_transaction(w3, tx, key=KEYS[sender]) for sender, tx in test_cases]
++    # Give both validators a full proposal window to admit the same four transactions.
++    height = w3.eth.block_number + 1
++    for i in range(len(ethermint.config["validators"])):
++        wait_for_block(ethermint.cosmos_cli(i), height)
++
+     # send the txs from low priority to high,
+     # but the later sent txs should be included earlier.
+     txhashes = [w3.eth.send_raw_transaction(tx.rawTransaction) for tx in signed]
+@@ -113,7 +125,7 @@ def test_priority(ethermint):
+     assert all(receipt.status == 1 for receipt in receipts), "expect all txs success"
+ 
+     # the later txs should be included earlier because of higher priority
+-    # FIXME there's some non-deterministics due to mempool logic
++    assert all(receipt.blockNumber == height + 1 for receipt in receipts)
+     tx_indexes = [(r.blockNumber, r.transactionIndex) for r in receipts]
+     print(tx_indexes)
+     # the first sent tx are included later, because of lower priority
