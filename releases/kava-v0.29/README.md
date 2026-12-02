@@ -13,7 +13,7 @@ The starting point for this audit is the dependency set shipped by Kava v0.28.2.
 
 - **SDK.** Go 1.26.11 produced the same compressed snapshot bytes as Go 1.22.8 in the six-chunk fixture. Go 1.27.4 changes those bytes. Keep the v0.47.17 writer and restore rules at format 3, update both checksum fixtures, and retain a real Go 1.22.8 snapshot restore test. The new six-chunk fixture hashes match upstream. A mixed fleet can serve different compressed snapshots at the same height, each with its own peer set. [Upstream Go change](https://github.com/cosmos/cosmos-sdk/pull/26919)
 - **SDK tooling.** The armored-key import and its round-trip test cover the removal of the old OpenPGP package in the selected crypto dependency. The format-string fixes support current Go vet. The remaining test changes exercise coin values, pruning completion, isolated Go modules, and Cosmovisor process synchronization. The binary archive fixture accompanies its executable script. [SDK fork diff](https://github.com/Kava-Labs/cosmos-sdk/pull/561/files)
-- **Ethermint tooling.** Update the Go and Nix inputs and the matching SDK replacements. Keep the RPC test's format-string fix. The Nix integration suite uses Nix 2.36. The schema compatibility check compares the initial replay with the deployed Kava tag. The 20-file lint cleanup is reviewed independently of the release series.
+- **Ethermint tooling.** Update the Go and Nix inputs and the matching SDK replacements. Keep the RPC test's format-string fix. The Nix integration suite uses Nix 2.36. The schema compatibility check compares the initial replay with the deployed Kava tag. Patches 31–32 add the separately reviewed 20-file lint cleanup and its local Makefile correction. Patch 30 reproduces the dependency and upgrade-test tree before the lint fold.
 - **Kava integration.** IBC v7.10.0 is the upstream module. The two vendored protobuf inputs follow their dependency tags. The chain runtime uses Go 1.27.4. Its descriptor generator uses Go 1.26.11 to preserve reproducible descriptor bytes. The Kava Go PR covers vet diagnostics and the numeric-zero test. [Go PR](https://github.com/Kava-Labs/kava/pull/2099) · [Dependency PR](https://github.com/Kava-Labs/kava/pull/2100)
 
 ## Security review before tagging
@@ -28,7 +28,7 @@ SDK patches 19–24 fold the reviewed tooling child into the release replay. The
 
 ## Reviewing and releasing
 
-Cosmos SDK and Ethermint retain separate test and lint review bases. Their own series verifies the public PR trees and keeps the release series aligned with the commits Kava consumes. [Tooling patches and verification](../kava-v0.29-review-tools/)
+The release series includes the accepted SDK and Ethermint tooling PRs, with checkpoints for their earlier integration heads. [Ethermint lint review](https://github.com/Kava-Labs/ethermint/pull/87)
 
 Run `python3 scripts/verify-release.py releases/kava-v0.29` from the registry root. For an offline replay, append `--local /path/to/kavalabs` pointing to clones containing the vendor tags and review commits. The verifier fetches the recorded inputs into a temporary checkout, runs each patch through `git am`, and checks the final tree against the actual fork commit.
 
