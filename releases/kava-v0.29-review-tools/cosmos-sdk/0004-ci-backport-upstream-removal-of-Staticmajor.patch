@@ -1,0 +1,40 @@
+From dd226f8c0110c47e4a8a343fe6316dae91d59d03 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 17:48:37 -0700
+Subject: [PATCH] ci: backport upstream removal of Staticmajor
+
+Cosmos SDK removed this workflow in cosmos/cosmos-sdk#19989. The published analyzer also fails to load package types with the release Go toolchain.
+---
+ .github/workflows/staticmajor.yml | 23 -----------------------
+ 1 file changed, 23 deletions(-)
+ delete mode 100644 .github/workflows/staticmajor.yml
+
+diff --git a/.github/workflows/staticmajor.yml b/.github/workflows/staticmajor.yml
+deleted file mode 100644
+index b3ce4397db2592247c5e94e5dfa4b65a95f2d236..0000000000000000000000000000000000000000
+--- a/.github/workflows/staticmajor.yml
++++ /dev/null
+@@ -1,23 +0,0 @@
+-# Staticmajor: Static analyzer to catch leaking resources & other bad code patterns
+-name: Detect leaking resources and bad code patterns
+-on:
+-  push:
+-    branches:
+-      - main
+-  pull_request:
+-  workflow_dispatch:
+-
+-jobs:
+-  run_staticmajor:
+-    runs-on: ubuntu-latest
+-    steps:
+-      - name: Check out repository code
+-        uses: actions/checkout@v3
+-      - name: Staticmajor action
+-        id: staticmajor
+-        uses: orijtech/staticmajor-action@main
+-        with:
+-          packages: ./...
+-          resleak: true
+-          structslop: false
+-          tests: false
