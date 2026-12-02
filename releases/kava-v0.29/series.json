@@ -54,7 +54,7 @@
     "deployed": "v0.21.0-kava-v27.0",
     "release_branch": "kava/release/v0.29.0",
     "planned_tag": "v0.21.0-kava-v29.0",
-    "review_commit": "a5932b467474de6044fb7e4c72a065297a6fccab",
+    "review_commit": "70fac1aa55746713565800864544261d4a65d3ba",
     "tree": "b501deec26b9a714d8581d4ba43a93da05c49cfa",
     "checkpoints": {
       "17": "3e75fec09cc458ce38ad667e2fa123f83deff980",
