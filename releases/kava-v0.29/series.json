@@ -38,10 +38,11 @@
     "deployed": "v0.47.15-iavl-v1-kava.1",
     "release_branch": "kava-v0.47.17-iavl-v1-release-x",
     "planned_tag": "v0.47.17-iavl-v1-kava.1",
-    "review_commit": "a929b5af52132832385b55598daf3a97dd837cb8",
-    "tree": "2c41df2bad41e03e650de5cc73f9bcfc166a4628",
+    "review_commit": "670f0f078fd8b246f5a7b6d246b3b5efd2c34da4",
+    "tree": "852cba556f8306d2e7cb8c15d716f5464634b038",
     "checkpoints": {
-      "15": "5ffea938c919606bd4b92c6130e2d0b9ed968cd6"
+      "15": "5ffea938c919606bd4b92c6130e2d0b9ed968cd6",
+      "17": "2c41df2bad41e03e650de5cc73f9bcfc166a4628"
     }
   },
   "ethermint": {

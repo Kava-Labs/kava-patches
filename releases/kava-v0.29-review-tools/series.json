@@ -1,9 +1,9 @@
 {
   "cosmos-sdk": {
-    "base": "a929b5af52132832385b55598daf3a97dd837cb8",
+    "base": "670f0f078fd8b246f5a7b6d246b3b5efd2c34da4",
     "fork": "https://github.com/Kava-Labs/cosmos-sdk.git",
-    "review_commit": "8e57cfa448a8e75b34418bc101b724f0218e934c",
-    "tree": "158095d1b908982d99db89003dd770e213214c0d"
+    "review_commit": "b814190439a0a11ca6afa314fef6310aa3ca9919",
+    "tree": "7df338cc45d929bb5d217797272f1ea4f2785c18"
   },
   "ethermint": {
     "base": "43b71555a1149440ad67e0220f337dd2c8897d62",

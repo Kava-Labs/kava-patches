@@ -1,0 +1,51 @@
+From 670f0f078fd8b246f5a7b6d246b3b5efd2c34da4 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 17:57:39 -0700
+Subject: [PATCH] fix(crypto/keyring): backport owner-only permissions for the
+ passphrase hash
+
+Backport the runtime line from cosmos/cosmos-sdk#15258 (ac74e2376). Check the generated file mode through the existing file-backend integration test.
+---
+ crypto/keyring/keyring.go      | 2 +-
+ crypto/keyring/keyring_test.go | 8 ++++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/crypto/keyring/keyring.go b/crypto/keyring/keyring.go
+index 9e7422be4c018bf4302c040b270a57d9b89612f8..3f5e5a0bd93edf5524d2a504a412745327ec5018 100644
+--- a/crypto/keyring/keyring.go
++++ b/crypto/keyring/keyring.go
+@@ -782,7 +782,7 @@ func newRealPrompt(dir string, buf io.Reader) func(string) (string, error) {
+ 				continue
+ 			}
+ 
+-			if err := os.WriteFile(dir+"/keyhash", passwordHash, 0o555); err != nil {
++			if err := os.WriteFile(keyhashFilePath, passwordHash, 0o600); err != nil {
+ 				return "", err
+ 			}
+ 
+diff --git a/crypto/keyring/keyring_test.go b/crypto/keyring/keyring_test.go
+index 4bed268b2eaa28e9e5a67f40ff93b8b223054fe3..68261bc9e4a5bf4ce75a2a5d3a6eb87403eb0546 100644
+--- a/crypto/keyring/keyring_test.go
++++ b/crypto/keyring/keyring_test.go
+@@ -5,6 +5,7 @@ import (
+ 	"fmt"
+ 	"os"
+ 	"path/filepath"
++	"runtime"
+ 	"strings"
+ 	"testing"
+ 
+@@ -60,6 +61,13 @@ func TestNewKeyring(t *testing.T) {
+ 	k, _, err := kr.NewMnemonic("foo", English, sdk.FullFundraiserPath, DefaultBIP39Passphrase, hd.Secp256k1)
+ 	require.NoError(t, err)
+ 	require.Equal(t, "foo", k.Name)
++
++	if runtime.GOOS != "windows" {
++		info, err := os.Stat(filepath.Join(dir, keyringFileDirName, "keyhash"))
++		require.NoError(t, err)
++		// The process umask may further restrict the requested owner-only mode.
++		require.Zero(t, info.Mode().Perm()&^os.FileMode(0o600))
++	}
+ }
+ 
+ func TestKeyManagementKeyRing(t *testing.T) {
