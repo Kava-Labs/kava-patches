@@ -1,0 +1,23 @@
+From c4d7069f5855c582acb661c897caf2eeb4d4a77a Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 20:17:29 -0700
+Subject: [PATCH] test: use one persistent dial direction in the local
+ validator pair
+
+---
+ tests/integration_tests/configs/default.jsonnet | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/tests/integration_tests/configs/default.jsonnet b/tests/integration_tests/configs/default.jsonnet
+index 5f04cb221d8d2e74143b692520f5fd7eb39e065d..b2ad224e13ef5c7002994015affe12399612328d 100644
+--- a/tests/integration_tests/configs/default.jsonnet
++++ b/tests/integration_tests/configs/default.jsonnet
+@@ -22,6 +22,8 @@
+       },
+     },
+     validators: [{
++      // Node 1 dials node 0. Concurrent mutual dials can leave this two-node fixture at height zero.
++      config: { p2p: { persistent_peers: '', pex: false } },
+       coins: '1000000000000000000stake,10000000000000000000000aphoton',
+       staked: '1000000000000000000stake',
+       mnemonic: '${VALIDATOR1_MNEMONIC}',
