@@ -2,7 +2,7 @@
   "ethermint": {
     "base": "70fac1aa55746713565800864544261d4a65d3ba",
     "fork": "https://github.com/Kava-Labs/ethermint.git",
-    "review_commit": "36322be02bd6a803b811f76394807e67cab2889c",
+    "review_commit": "273119d23871eb5a1692ee707d6f489e3621398c",
     "tree": "f131ff07bc0d746083a445446f4b93e380f570b5"
   }
 }
