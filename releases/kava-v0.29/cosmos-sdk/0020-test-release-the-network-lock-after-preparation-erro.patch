@@ -1,0 +1,61 @@
+From eb082666ee8739b5a9e84cf93d2bb2f9beae7e53 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 17:44:22 -0700
+Subject: [PATCH] test: release the network lock after preparation errors
+
+---
+ simapp/testutil_network_test.go | 7 +++++++
+ testutil/network/network.go     | 8 ++++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/simapp/testutil_network_test.go b/simapp/testutil_network_test.go
+index 2e2ada4f29f623fb5a11e34dab162d0ae1107e28..58ff078ba28d2292f8a174b49cfdefaab30812f9 100644
+--- a/simapp/testutil_network_test.go
++++ b/simapp/testutil_network_test.go
+@@ -2,6 +2,7 @@ package simapp_test
+ 
+ import (
+ 	"net"
++	"net/url"
+ 	"syscall"
+ 	"testing"
+ 	"time"
+@@ -51,6 +52,12 @@ func TestNetworkAfterFailedStartup(t *testing.T) {
+ 
+ 	cfg := network.DefaultConfig(simapp.NewTestNetworkFixture)
+ 	cfg.NumValidators = 1
++	cfg.APIAddress = "http://%"
++	_, err = network.New(t, t.TempDir(), cfg)
++	var urlErr *url.Error
++	require.ErrorAs(t, err, &urlErr)
++
++	cfg.APIAddress = ""
+ 	cfg.GRPCAddress = listener.Addr().String()
+ 	_, err = network.New(t, t.TempDir(), cfg)
+ 	require.ErrorIs(t, err, syscall.EADDRINUSE)
+diff --git a/testutil/network/network.go b/testutil/network/network.go
+index 4006815d3fa2a6014d39ec739d198280036faf15..5ce251cc281c4f836a1d6d8816c2319c188a64ae 100644
+--- a/testutil/network/network.go
++++ b/testutil/network/network.go
+@@ -300,6 +300,12 @@ func New(l Logger, baseDir string, cfg Config) (*Network, error) {
+ 	// only one caller/test can create and use a network at a time
+ 	l.Log("acquiring test network lock")
+ 	lock.Lock()
++	preparing := true
++	defer func() {
++		if preparing {
++			lock.Unlock()
++		}
++	}()
+ 
+ 	network := &Network{
+ 		Logger:     l,
+@@ -581,6 +587,8 @@ func New(l Logger, baseDir string, cfg Config) (*Network, error) {
+ 		return nil, err
+ 	}
+ 
++	// Cleanup takes ownership of the lock once all validators are prepared.
++	preparing = false
+ 	l.Log("starting test network...")
+ 	for idx, v := range network.Validators {
+ 		if err := startInProcess(cfg, v); err != nil {

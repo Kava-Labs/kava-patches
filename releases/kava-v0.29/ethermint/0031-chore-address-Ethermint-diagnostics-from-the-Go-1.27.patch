@@ -1,0 +1,676 @@
+From 98c9d6b11597ab4d02b139bd34c9f14f378720a0 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 15:13:06 -0700
+Subject: [PATCH] chore: address Ethermint diagnostics from the Go 1.27 linter
+
+---
+ app/app.go                                    |  6 ++--
+ app/export.go                                 |  9 ++----
+ ethereum/eip712/eip712.go                     |  8 +++---
+ ethereum/eip712/types.go                      | 27 ++++++++++--------
+ indexer/kv_indexer.go                         |  2 +-
+ rpc/backend/call_tx.go                        |  2 +-
+ rpc/backend/filters.go                        |  2 +-
+ rpc/backend/sign_tx.go                        |  4 +--
+ rpc/namespaces/ethereum/eth/api.go            |  2 +-
+ rpc/namespaces/ethereum/eth/filters/api.go    | 28 +++++++++++++------
+ .../ethereum/eth/filters/filters.go           |  2 +-
+ rpc/namespaces/ethereum/txpool/api.go         | 17 +++++++----
+ rpc/types/utils.go                            |  8 +++---
+ rpc/websockets.go                             | 25 ++++++++++-------
+ server/start.go                               |  2 +-
+ types/dynamic_fee.go                          |  4 +--
+ x/evm/keeper/msg_server.go                    |  7 +++--
+ x/evm/types/access_list.go                    |  4 +++
+ x/evm/types/codec.go                          |  8 +++---
+ x/evm/types/legacy/testutil/helper.go         | 28 +++++++++++--------
+ 20 files changed, 114 insertions(+), 81 deletions(-)
+
+diff --git a/app/app.go b/app/app.go
+index 91f78d621953bec0203c46ff3cc4b2a46801d8c2..86a284d69c716e1f808e41eae556fc368b144efd 100644
+--- a/app/app.go
++++ b/app/app.go
+@@ -496,7 +496,7 @@ func NewEthermintApp(
+ 	app.mm = module.NewManager(
+ 		// SDK app modules
+ 		genutil.NewAppModule(
+-			app.AccountKeeper, app.StakingKeeper, app.BaseApp.DeliverTx,
++			app.AccountKeeper, app.StakingKeeper, app.DeliverTx,
+ 			encodingConfig.TxConfig,
+ 		),
+ 		auth.NewAppModule(appCodec, app.AccountKeeper, authsims.RandomGenesisAccounts, app.GetSubspace(authtypes.ModuleName)),
+@@ -818,14 +818,14 @@ func (app *EthermintApp) RegisterAPIRoutes(apiSvr *api.Server, apiConfig config.
+ 
+ // RegisterTxService implements the Application.RegisterTxService method.
+ func (app *EthermintApp) RegisterTxService(clientCtx client.Context) {
+-	authtx.RegisterTxService(app.BaseApp.GRPCQueryRouter(), clientCtx, app.BaseApp.Simulate, app.interfaceRegistry)
++	authtx.RegisterTxService(app.GRPCQueryRouter(), clientCtx, app.Simulate, app.interfaceRegistry)
+ }
+ 
+ // RegisterTendermintService implements the Application.RegisterTendermintService method.
+ func (app *EthermintApp) RegisterTendermintService(clientCtx client.Context) {
+ 	tmservice.RegisterTendermintService(
+ 		clientCtx,
+-		app.BaseApp.GRPCQueryRouter(),
++		app.GRPCQueryRouter(),
+ 		app.interfaceRegistry,
+ 		app.Query,
+ 	)
+diff --git a/app/export.go b/app/export.go
+index f4ae560b069c0a1da6d0e3d95f16cbd14d232a8c..d5b80c3e56f0d83aa9bdc475863f63e8adec1f8f 100644
+--- a/app/export.go
++++ b/app/export.go
+@@ -71,7 +71,7 @@ func (app *EthermintApp) ExportAppStateAndValidators(
+ 		AppState:        appState,
+ 		Validators:      validators,
+ 		Height:          height,
+-		ConsensusParams: app.BaseApp.GetConsensusParams(ctx),
++		ConsensusParams: app.GetConsensusParams(ctx),
+ 	}, nil
+ }
+ 
+@@ -79,12 +79,7 @@ func (app *EthermintApp) ExportAppStateAndValidators(
+ // NOTE zero height genesis is a temporary feature which will be deprecated
+ // in favor of export at a block height
+ func (app *EthermintApp) prepForZeroHeightGenesis(ctx sdk.Context, jailAllowedAddrs []string) error {
+-	applyAllowedAddrs := false
+-
+-	// check if there is a allowed address list
+-	if len(jailAllowedAddrs) > 0 {
+-		applyAllowedAddrs = true
+-	}
++	applyAllowedAddrs := len(jailAllowedAddrs) > 0
+ 
+ 	allowedAddrsMap := make(map[string]bool)
+ 
+diff --git a/ethereum/eip712/eip712.go b/ethereum/eip712/eip712.go
+index 2685d87cc963248fd8cd79585dd07ce985c69361..faeebba24c40cdb2604bc3c3903664f64f189784 100644
+--- a/ethereum/eip712/eip712.go
++++ b/ethereum/eip712/eip712.go
+@@ -118,9 +118,9 @@ func WrapTxToTypedData(
+ 
+ 		// also patching msgTypes to include feePayer
+ 		msgTypes["Fee"] = []apitypes.Type{
+-			{Name: "feePayer", Type: "string"},
+-			{Name: "amount", Type: "Coin[]"},
+-			{Name: "gas", Type: "string"},
++			{Name: "feePayer", Type: eip712String},
++			{Name: amountField, Type: "Coin[]"},
++			{Name: "gas", Type: eip712String},
+ 		}
+ 	}
+ 
+@@ -173,7 +173,7 @@ func extractMsgTypes(msgs []sdk.Msg, params evmtypes.Params) (apitypes.Types, er
+ 		// Add msg type to root types
+ 		msgValueTypeName := allowedMsg.MsgValueTypeName
+ 		rootTypes[msgTypeName] = []apitypes.Type{
+-			{Name: "type", Type: "string"},
++			{Name: "type", Type: eip712String},
+ 			{Name: "value", Type: msgValueTypeName},
+ 		}
+ 
+diff --git a/ethereum/eip712/types.go b/ethereum/eip712/types.go
+index db3825814f47d87a7ff667b8e8623c35ca2691bc..4bbc933fa6754d36b147f7b43c7174c889f9d606 100644
+--- a/ethereum/eip712/types.go
++++ b/ethereum/eip712/types.go
+@@ -5,6 +5,11 @@ import (
+ 	"github.com/ethereum/go-ethereum/signer/core/apitypes"
+ )
+ 
++const (
++	eip712String = "string"
++	amountField  = "amount"
++)
++
+ func getTypedDataDomain(chainID uint64) apitypes.TypedDataDomain {
+ 	return apitypes.TypedDataDomain{
+ 		Name:    "Kava Cosmos",
+@@ -34,11 +39,11 @@ func getRootTypes() apitypes.Types {
+ 		"EIP712Domain": {
+ 			{
+ 				Name: "name",
+-				Type: "string",
++				Type: eip712String,
+ 			},
+ 			{
+ 				Name: "version",
+-				Type: "string",
++				Type: eip712String,
+ 			},
+ 			{
+ 				Name: "chainId",
+@@ -46,21 +51,21 @@ func getRootTypes() apitypes.Types {
+ 			},
+ 		},
+ 		"Tx": {
+-			{Name: "account_number", Type: "string"},
+-			{Name: "chain_id", Type: "string"},
++			{Name: "account_number", Type: eip712String},
++			{Name: "chain_id", Type: eip712String},
+ 			{Name: "fee", Type: "Fee"},
+-			{Name: "memo", Type: "string"},
+-			{Name: "sequence", Type: "string"},
++			{Name: "memo", Type: eip712String},
++			{Name: "sequence", Type: eip712String},
+ 			// Note timeout_height was removed because it was not getting filled with the legacyTx
+-			// {Name: "timeout_height", Type: "string"},
++			// {Name: "timeout_height", Type: eip712String},
+ 		},
+ 		"Fee": {
+-			{Name: "amount", Type: "Coin[]"},
+-			{Name: "gas", Type: "string"},
++			{Name: amountField, Type: "Coin[]"},
++			{Name: "gas", Type: eip712String},
+ 		},
+ 		"Coin": {
+-			{Name: "denom", Type: "string"},
+-			{Name: "amount", Type: "string"},
++			{Name: "denom", Type: eip712String},
++			{Name: amountField, Type: eip712String},
+ 		},
+ 	}
+ }
+diff --git a/indexer/kv_indexer.go b/indexer/kv_indexer.go
+index 48df6cdd4f573ac79c0ec65a2d0d3687996b3c0a..aad830f2e8ab2e0f0271699604c56bf75dd9a06e 100644
+--- a/indexer/kv_indexer.go
++++ b/indexer/kv_indexer.go
+@@ -62,7 +62,7 @@ func NewKVIndexer(db dbm.DB, logger log.Logger, clientCtx client.Context) *KVInd
+ // - Iterates over all the messages of the Tx
+ // - Builds and stores a indexer.TxResult based on parsed events for every message
+ func (kv *KVIndexer) IndexBlock(block *tmtypes.Block, txResults []*abci.ResponseDeliverTx) error {
+-	height := block.Header.Height
++	height := block.Height
+ 
+ 	batch := kv.db.NewBatch()
+ 	defer batch.Close()
+diff --git a/rpc/backend/call_tx.go b/rpc/backend/call_tx.go
+index 7967d06fe22bb24337bcbf4bdd0ec3e9f8015ff1..9fd98c3378006e3aa210f910fa651feb2626f9dd 100644
+--- a/rpc/backend/call_tx.go
++++ b/rpc/backend/call_tx.go
+@@ -142,7 +142,7 @@ func (b *Backend) SendRawTransaction(data hexutil.Bytes) (common.Hash, error) {
+ 	}
+ 
+ 	// Query params to use the EVM denomination
+-	res, err := b.queryClient.QueryClient.Params(b.ctx, &evmtypes.QueryParamsRequest{})
++	res, err := b.queryClient.Params(b.ctx, &evmtypes.QueryParamsRequest{})
+ 	if err != nil {
+ 		b.logger.Error("failed to query evm params", "error", err.Error())
+ 		return common.Hash{}, err
+diff --git a/rpc/backend/filters.go b/rpc/backend/filters.go
+index b989d8099b670aff69400cc4cec52ac7137d74ea..a685ddb74458c965ad2378d7383a6ef607a6427c 100644
+--- a/rpc/backend/filters.go
++++ b/rpc/backend/filters.go
+@@ -30,7 +30,7 @@ func (b *Backend) GetLogs(hash common.Hash) ([][]*ethtypes.Log, error) {
+ 	if resBlock == nil {
+ 		return nil, errors.Errorf("block not found for hash %s", hash)
+ 	}
+-	return b.GetLogsByHeight(&resBlock.Block.Header.Height)
++	return b.GetLogsByHeight(&resBlock.Block.Height)
+ }
+ 
+ // GetLogsByHeight returns all the logs from all the ethereum transactions in a block.
+diff --git a/rpc/backend/sign_tx.go b/rpc/backend/sign_tx.go
+index 0c16da0c34411902cd071c8ddec425a822a2a9ef..13799d75874535b2962b56eabc2cd37dc61cc5e0 100644
+--- a/rpc/backend/sign_tx.go
++++ b/rpc/backend/sign_tx.go
+@@ -42,7 +42,7 @@ func (b *Backend) SendTransaction(args evmtypes.TransactionArgs) (common.Hash, e
+ 		return common.Hash{}, fmt.Errorf("failed to find key in the node's keyring; %s; %s", keystore.ErrNoMatch, err.Error())
+ 	}
+ 
+-	if args.ChainID != nil && (b.chainID).Cmp((*big.Int)(args.ChainID)) != 0 {
++	if args.ChainID != nil && b.chainID.Cmp((*big.Int)(args.ChainID)) != 0 {
+ 		return common.Hash{}, fmt.Errorf("chainId does not match node's (have=%v, want=%v)", args.ChainID, (*hexutil.Big)(b.chainID))
+ 	}
+ 
+@@ -72,7 +72,7 @@ func (b *Backend) SendTransaction(args evmtypes.TransactionArgs) (common.Hash, e
+ 	}
+ 
+ 	// Query params to use the EVM denomination
+-	res, err := b.queryClient.QueryClient.Params(b.ctx, &evmtypes.QueryParamsRequest{})
++	res, err := b.queryClient.Params(b.ctx, &evmtypes.QueryParamsRequest{})
+ 	if err != nil {
+ 		b.logger.Error("failed to query evm params", "error", err.Error())
+ 		return common.Hash{}, err
+diff --git a/rpc/namespaces/ethereum/eth/api.go b/rpc/namespaces/ethereum/eth/api.go
+index babf6f162dbc0609eb8576772fbedf2d0ae4a51b..f169582aaa71734bff56d3bc0a6891ce0c7735f8 100644
+--- a/rpc/namespaces/ethereum/eth/api.go
++++ b/rpc/namespaces/ethereum/eth/api.go
+@@ -293,7 +293,7 @@ func (e *PublicAPI) Call(args evmtypes.TransactionArgs,
+ 		return []byte{}, err
+ 	}
+ 
+-	return (hexutil.Bytes)(data.Ret), nil
++	return hexutil.Bytes(data.Ret), nil
+ }
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+diff --git a/rpc/namespaces/ethereum/eth/filters/api.go b/rpc/namespaces/ethereum/eth/filters/api.go
+index b547bf7f684f61ba6c2bb6660af0d50fa9d6a03e..e453212bf62e463dc1d4186cf28dd1df6eca3b0d 100644
+--- a/rpc/namespaces/ethereum/eth/filters/api.go
++++ b/rpc/namespaces/ethereum/eth/filters/api.go
+@@ -193,7 +193,8 @@ func (api *PublicFilterAPI) NewPendingTransactionFilter() rpc.ID {
+ 					}
+ 				}
+ 				api.filtersMu.Unlock()
+-			case <-errCh:
++			case err := <-errCh:
++				api.logSubscriptionError(err)
+ 				api.filtersMu.Lock()
+ 				delete(api.filters, pendingTxSub.ID())
+ 				api.filtersMu.Unlock()
+@@ -255,7 +256,8 @@ func (api *PublicFilterAPI) NewPendingTransactions(ctx context.Context) (*rpc.Su
+ 						_ = notifier.Notify(rpcSub.ID, ethTx.AsTransaction().Hash())
+ 					}
+ 				}
+-			case <-rpcSub.Err():
++			case err := <-rpcSub.Err():
++				api.logSubscriptionError(err)
+ 				pendingTxSub.Unsubscribe(api.events)
+ 				return
+ 			case <-notifier.Closed():
+@@ -312,7 +314,8 @@ func (api *PublicFilterAPI) NewBlockFilter() rpc.ID {
+ 					f.hashes = append(f.hashes, common.BytesToHash(data.Header.Hash()))
+ 				}
+ 				api.filtersMu.Unlock()
+-			case <-errCh:
++			case err := <-errCh:
++				api.logSubscriptionError(err)
+ 				api.filtersMu.Lock()
+ 				delete(api.filters, headerSub.ID())
+ 				api.filtersMu.Unlock()
+@@ -361,7 +364,8 @@ func (api *PublicFilterAPI) NewHeads(ctx context.Context) (*rpc.Subscription, er
+ 				// TODO: fetch bloom from events
+ 				header := types.EthHeaderFromTendermint(data.Header, ethtypes.Bloom{}, baseFee)
+ 				_ = notifier.Notify(rpcSub.ID, header)
+-			case <-rpcSub.Err():
++			case err := <-rpcSub.Err():
++				api.logSubscriptionError(err)
+ 				headersSub.Unsubscribe(api.events)
+ 				return
+ 			case <-notifier.Closed():
+@@ -415,7 +419,7 @@ func (api *PublicFilterAPI) Logs(ctx context.Context, crit filters.FilterCriteri
+ 					continue
+ 				}
+ 
+-				txResponse, err := evmtypes.DecodeTxResponse(dataTx.TxResult.Result.Data)
++				txResponse, err := evmtypes.DecodeTxResponse(dataTx.Result.Data)
+ 				if err != nil {
+ 					api.logger.Error("fail to decode tx response", "error", err)
+ 					return
+@@ -426,7 +430,8 @@ func (api *PublicFilterAPI) Logs(ctx context.Context, crit filters.FilterCriteri
+ 				for _, log := range logs {
+ 					_ = notifier.Notify(rpcSub.ID, log)
+ 				}
+-			case <-rpcSub.Err(): // client send an unsubscribe request
++			case err := <-rpcSub.Err(): // client send an unsubscribe request
++				api.logSubscriptionError(err)
+ 				logsSub.Unsubscribe(api.events)
+ 				return
+ 			case <-notifier.Closed(): // connection dropped
+@@ -498,7 +503,7 @@ func (api *PublicFilterAPI) NewFilter(criteria filters.FilterCriteria) (rpc.ID,
+ 					continue
+ 				}
+ 
+-				txResponse, err := evmtypes.DecodeTxResponse(dataTx.TxResult.Result.Data)
++				txResponse, err := evmtypes.DecodeTxResponse(dataTx.Result.Data)
+ 				if err != nil {
+ 					api.logger.Error("fail to decode tx response", "error", err)
+ 					return
+@@ -511,7 +516,8 @@ func (api *PublicFilterAPI) NewFilter(criteria filters.FilterCriteria) (rpc.ID,
+ 					f.logs = append(f.logs, logs...)
+ 				}
+ 				api.filtersMu.Unlock()
+-			case <-logsSub.Err():
++			case err := <-logsSub.Err():
++				api.logSubscriptionError(err)
+ 				api.filtersMu.Lock()
+ 				delete(api.filters, filterID)
+ 				api.filtersMu.Unlock()
+@@ -651,3 +657,9 @@ func (api *PublicFilterAPI) GetFilterChanges(id rpc.ID) (interface{}, error) {
+ 		return nil, fmt.Errorf("invalid filter %s type %d", id, f.typ)
+ 	}
+ }
++
++func (api *PublicFilterAPI) logSubscriptionError(err error) {
++	if err != nil {
++		api.logger.Debug("subscription error", "err", err)
++	}
++}
+diff --git a/rpc/namespaces/ethereum/eth/filters/filters.go b/rpc/namespaces/ethereum/eth/filters/filters.go
+index 47a3fd952954e2c2936b895dc8f19203694e9912..d0c24b25f00086ecf8aadc4aa9c77ff17185abcd 100644
+--- a/rpc/namespaces/ethereum/eth/filters/filters.go
++++ b/rpc/namespaces/ethereum/eth/filters/filters.go
+@@ -63,7 +63,7 @@ func NewRangeFilter(logger log.Logger, backend Backend, begin, end int64, addres
+ 	// Flatten the address and topic filter clauses into a single bloombits filter
+ 	// system. Since the bloombits are not positional, nil topics are permitted,
+ 	// which get flattened into a nil byte slice.
+-	var filtersBz [][][]byte //nolint: prealloc
++	var filtersBz [][][]byte
+ 	if len(addresses) > 0 {
+ 		filter := make([][]byte, len(addresses))
+ 		for i, address := range addresses {
+diff --git a/rpc/namespaces/ethereum/txpool/api.go b/rpc/namespaces/ethereum/txpool/api.go
+index ed465a51ddf5e093b87c4dc453c5d8738d181cfb..bbcd2c204f9a9ed80efe3e982fa03698ffa5e13b 100644
+--- a/rpc/namespaces/ethereum/txpool/api.go
++++ b/rpc/namespaces/ethereum/txpool/api.go
+@@ -23,6 +23,11 @@ import (
+ 	"github.com/evmos/ethermint/rpc/types"
+ )
+ 
++const (
++	pendingPool = "pending"
++	queuedPool  = "queued"
++)
++
+ // PublicAPI offers and API for the transaction pool. It only operates on data that is non-confidential.
+ // NOTE: For more info about the current status of this endpoints see https://github.com/evmos/ethermint/issues/124
+ type PublicAPI struct {
+@@ -40,8 +45,8 @@ func NewPublicAPI(logger log.Logger) *PublicAPI {
+ func (api *PublicAPI) Content() (map[string]map[string]map[string]*types.RPCTransaction, error) {
+ 	api.logger.Debug("txpool_content")
+ 	content := map[string]map[string]map[string]*types.RPCTransaction{
+-		"pending": make(map[string]map[string]*types.RPCTransaction),
+-		"queued":  make(map[string]map[string]*types.RPCTransaction),
++		pendingPool: make(map[string]map[string]*types.RPCTransaction),
++		queuedPool:  make(map[string]map[string]*types.RPCTransaction),
+ 	}
+ 	return content, nil
+ }
+@@ -50,8 +55,8 @@ func (api *PublicAPI) Content() (map[string]map[string]map[string]*types.RPCTran
+ func (api *PublicAPI) Inspect() (map[string]map[string]map[string]string, error) {
+ 	api.logger.Debug("txpool_inspect")
+ 	content := map[string]map[string]map[string]string{
+-		"pending": make(map[string]map[string]string),
+-		"queued":  make(map[string]map[string]string),
++		pendingPool: make(map[string]map[string]string),
++		queuedPool:  make(map[string]map[string]string),
+ 	}
+ 	return content, nil
+ }
+@@ -60,7 +65,7 @@ func (api *PublicAPI) Inspect() (map[string]map[string]map[string]string, error)
+ func (api *PublicAPI) Status() map[string]hexutil.Uint {
+ 	api.logger.Debug("txpool_status")
+ 	return map[string]hexutil.Uint{
+-		"pending": hexutil.Uint(0),
+-		"queued":  hexutil.Uint(0),
++		pendingPool: hexutil.Uint(0),
++		queuedPool:  hexutil.Uint(0),
+ 	}
+ }
+diff --git a/rpc/types/utils.go b/rpc/types/utils.go
+index 85e253071ce358cfc84e73103afad86322c68689..0bf3ff30b62cf5898767e3a0a0be0221c40111a6 100644
+--- a/rpc/types/utils.go
++++ b/rpc/types/utils.go
+@@ -254,9 +254,9 @@ func BaseFeeFromEvents(events []abci.Event) *big.Int {
+ 
+ // CheckTxFee is an internal function used to check whether the fee of
+ // the given transaction is _reasonable_(under the cap).
+-func CheckTxFee(gasPrice *big.Int, gas uint64, cap float64) error {
++func CheckTxFee(gasPrice *big.Int, gas uint64, feeCap float64) error {
+ 	// Short circuit if there is no cap for transaction fee at all.
+-	if cap == 0 {
++	if feeCap == 0 {
+ 		return nil
+ 	}
+ 	totalfee := new(big.Float).SetInt(new(big.Int).Mul(gasPrice, new(big.Int).SetUint64(gas)))
+@@ -266,8 +266,8 @@ func CheckTxFee(gasPrice *big.Int, gas uint64, cap float64) error {
+ 	feeEth := new(big.Float).Quo(totalfee, oneToken)
+ 	// no need to check error from parsing
+ 	feeFloat, _ := feeEth.Float64()
+-	if feeFloat > cap {
+-		return fmt.Errorf("tx fee (%.2f ether) exceeds the configured cap (%.2f ether)", feeFloat, cap)
++	if feeFloat > feeCap {
++		return fmt.Errorf("tx fee (%.2f ether) exceeds the configured cap (%.2f ether)", feeFloat, feeCap)
+ 	}
+ 	return nil
+ }
+diff --git a/rpc/websockets.go b/rpc/websockets.go
+index b70228ad2cd6cf7c688c17c22562298e90aa0784..dd2597070d61a6b7cc834e4cdc46d9d429219238 100644
+--- a/rpc/websockets.go
++++ b/rpc/websockets.go
+@@ -48,6 +48,11 @@ import (
+ 	evmtypes "github.com/evmos/ethermint/x/evm/types"
+ )
+ 
++const (
++	jsonRPCVersion     = "2.0"
++	subscriptionMethod = "eth_subscription"
++)
++
+ type WebsocketsServer interface {
+ 	Start()
+ }
+@@ -147,7 +152,7 @@ func (s *websocketsServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 
+ func (s *websocketsServer) sendErrResponse(wsConn *wsConn, msg string) {
+ 	res := &ErrorResponseJSON{
+-		Jsonrpc: "2.0",
++		Jsonrpc: jsonRPCVersion,
+ 		Error: &ErrorMessageJSON{
+ 			Code:    big.NewInt(-32600),
+ 			Message: msg,
+@@ -250,7 +255,7 @@ func (s *websocketsServer) readLoop(wsConn *wsConn) {
+ 			subscriptions[subID] = unsubFn
+ 
+ 			res := &SubscriptionResponseJSON{
+-				Jsonrpc: "2.0",
++				Jsonrpc: jsonRPCVersion,
+ 				ID:      connID,
+ 				Result:  subID,
+ 			}
+@@ -278,7 +283,7 @@ func (s *websocketsServer) readLoop(wsConn *wsConn) {
+ 			}
+ 
+ 			res := &SubscriptionResponseJSON{
+-				Jsonrpc: "2.0",
++				Jsonrpc: jsonRPCVersion,
+ 				ID:      connID,
+ 				Result:  ok,
+ 			}
+@@ -412,8 +417,8 @@ func (api *pubSubAPI) subscribeNewHeads(wsConn *wsConn, subID rpc.ID) (pubsub.Un
+ 
+ 				// write to ws conn
+ 				res := &SubscriptionNotification{
+-					Jsonrpc: "2.0",
+-					Method:  "eth_subscription",
++					Jsonrpc: jsonRPCVersion,
++					Method:  subscriptionMethod,
+ 					Params: &SubscriptionResult{
+ 						Subscription: subID,
+ 						Result:       header,
+@@ -581,7 +586,7 @@ func (api *pubSubAPI) subscribeLogs(wsConn *wsConn, subID rpc.ID, extra interfac
+ 					continue
+ 				}
+ 
+-				txResponse, err := evmtypes.DecodeTxResponse(dataTx.TxResult.Result.Data)
++				txResponse, err := evmtypes.DecodeTxResponse(dataTx.Result.Data)
+ 				if err != nil {
+ 					api.logger.Error("failed to decode tx response", "error", err.Error())
+ 					return
+@@ -594,8 +599,8 @@ func (api *pubSubAPI) subscribeLogs(wsConn *wsConn, subID rpc.ID, extra interfac
+ 
+ 				for _, ethLog := range logs {
+ 					res := &SubscriptionNotification{
+-						Jsonrpc: "2.0",
+-						Method:  "eth_subscription",
++						Jsonrpc: jsonRPCVersion,
++						Method:  subscriptionMethod,
+ 						Params: &SubscriptionResult{
+ 							Subscription: subID,
+ 							Result:       ethLog,
+@@ -650,8 +655,8 @@ func (api *pubSubAPI) subscribePendingTransactions(wsConn *wsConn, subID rpc.ID)
+ 				for _, ethTx := range ethTxs {
+ 					// write to ws conn
+ 					res := &SubscriptionNotification{
+-						Jsonrpc: "2.0",
+-						Method:  "eth_subscription",
++						Jsonrpc: jsonRPCVersion,
++						Method:  subscriptionMethod,
+ 						Params: &SubscriptionResult{
+ 							Subscription: subID,
+ 							Result:       ethTx.Hash,
+diff --git a/server/start.go b/server/start.go
+index 150bfcea4e1531ef674b552d28d0d79cf5610575..b02d9eb41c344dc3c0e2fc70070648afa90f5e60 100644
+--- a/server/start.go
++++ b/server/start.go
+@@ -491,7 +491,7 @@ func startInProcess(ctx *server.Context, clientCtx client.Context, opts StartOpt
+ 			grpcAddress := fmt.Sprintf("127.0.0.1:%s", port)
+ 
+ 			// If grpc is enabled, configure grpc client for grpc gateway and json-rpc.
+-			grpcClient, err := grpc.Dial(
++			grpcClient, err := grpc.Dial( //nolint:staticcheck // Preserve eager connection setup for the local gRPC gateway.
+ 				grpcAddress,
+ 				grpc.WithTransportCredentials(insecure.NewCredentials()),
+ 				grpc.WithDefaultCallOptions(
+diff --git a/types/dynamic_fee.go b/types/dynamic_fee.go
+index 04bc572e7ef1b55f3d30496634fef9c085ac1404..31aeada0b9cbc752c73f4ee2fee394d4fc54740d 100644
+--- a/types/dynamic_fee.go
++++ b/types/dynamic_fee.go
+@@ -20,7 +20,7 @@ import (
+ )
+ 
+ // HasDynamicFeeExtensionOption returns true if the tx implements the `ExtensionOptionDynamicFeeTx` extension option.
+-func HasDynamicFeeExtensionOption(any *codectypes.Any) bool {
+-	_, ok := any.GetCachedValue().(*ExtensionOptionDynamicFeeTx)
++func HasDynamicFeeExtensionOption(packed *codectypes.Any) bool {
++	_, ok := packed.GetCachedValue().(*ExtensionOptionDynamicFeeTx)
+ 	return ok
+ }
+diff --git a/x/evm/keeper/msg_server.go b/x/evm/keeper/msg_server.go
+index 5a51dd49f333e6dc352655a945987ac0bb3632d1..580c58a88aae4c4466309e573df40e6640b91c2f 100644
+--- a/x/evm/keeper/msg_server.go
++++ b/x/evm/keeper/msg_server.go
+@@ -61,16 +61,17 @@ func (k *Keeper) EthereumTx(goCtx context.Context, msg *types.MsgEthereumTx) (*t
+ 		return nil, errorsmod.Wrap(err, "failed to apply transaction")
+ 	}
+ 
++	txMetric := []string{"tx", "msg", types.TypeMsgEthereumTx}
+ 	defer func() {
+ 		telemetry.IncrCounterWithLabels(
+-			[]string{"tx", "msg", "ethereum_tx", "total"},
++			append(txMetric, "total"),
+ 			1,
+ 			labels,
+ 		)
+ 
+ 		if response.GasUsed != 0 {
+ 			telemetry.IncrCounterWithLabels(
+-				[]string{"tx", "msg", "ethereum_tx", "gas_used", "total"},
++				append(txMetric, "gas_used", "total"),
+ 				float32(response.GasUsed),
+ 				labels,
+ 			)
+@@ -81,7 +82,7 @@ func (k *Keeper) EthereumTx(goCtx context.Context, msg *types.MsgEthereumTx) (*t
+ 			gasRatio, err := gasLimit.QuoInt64(int64(response.GasUsed)).Float64()
+ 			if err == nil {
+ 				telemetry.SetGaugeWithLabels(
+-					[]string{"tx", "msg", "ethereum_tx", "gas_limit", "per", "gas_used"},
++					append(txMetric, "gas_limit", "per", "gas_used"),
+ 					float32(gasRatio),
+ 					labels,
+ 				)
+diff --git a/x/evm/types/access_list.go b/x/evm/types/access_list.go
+index 4e0b18cd1341dee510a10a29561e23641ed8f352..bea49efde89238f2ec0dc340142c9ca1a0fe0961 100644
+--- a/x/evm/types/access_list.go
++++ b/x/evm/types/access_list.go
+@@ -51,7 +51,11 @@ func NewAccessList(ethAccessList *ethtypes.AccessList) AccessList {
+ // ToEthAccessList is an utility function to convert the protobuf compatible
+ // AccessList to eth core AccessList from go-ethereum
+ func (al AccessList) ToEthAccessList() *ethtypes.AccessList {
++	// An empty input must encode as the legacy nil access list.
+ 	var ethAccessList ethtypes.AccessList
++	if len(al) > 0 {
++		ethAccessList = make(ethtypes.AccessList, 0, len(al))
++	}
+ 
+ 	for _, tuple := range al {
+ 		storageKeys := make([]common.Hash, len(tuple.StorageKeys))
+diff --git a/x/evm/types/codec.go b/x/evm/types/codec.go
+index 6040014ea5830960c9c8a38b6a6f38ede6fe2487..175608cefdae4f78045b86773e1eb3f3252f2f9f 100644
+--- a/x/evm/types/codec.go
++++ b/x/evm/types/codec.go
+@@ -88,14 +88,14 @@ func PackTxData(txData TxData) (*codectypes.Any, error) {
+ 
+ // UnpackTxData unpacks an Any into a TxData. It returns an error if the
+ // client state can't be unpacked into a TxData.
+-func UnpackTxData(any *codectypes.Any) (TxData, error) {
+-	if any == nil {
++func UnpackTxData(packed *codectypes.Any) (TxData, error) {
++	if packed == nil {
+ 		return nil, errorsmod.Wrap(errortypes.ErrUnpackAny, "protobuf Any message cannot be nil")
+ 	}
+ 
+-	txData, ok := any.GetCachedValue().(TxData)
++	txData, ok := packed.GetCachedValue().(TxData)
+ 	if !ok {
+-		return nil, errorsmod.Wrapf(errortypes.ErrUnpackAny, "cannot unpack Any into TxData %T", any)
++		return nil, errorsmod.Wrapf(errortypes.ErrUnpackAny, "cannot unpack Any into TxData %T", packed)
+ 	}
+ 
+ 	return txData, nil
+diff --git a/x/evm/types/legacy/testutil/helper.go b/x/evm/types/legacy/testutil/helper.go
+index dfddce01da8bb3f865d6e5186ddb9477e496b42b..f4a9d2203ec7cb0720125d922ab3720018a57ba6 100644
+--- a/x/evm/types/legacy/testutil/helper.go
++++ b/x/evm/types/legacy/testutil/helper.go
+@@ -14,6 +14,12 @@ import (
+ 	"github.com/stretchr/testify/require"
+ )
+ 
++const (
++	eip712String = "string"
++	amountField  = "amount"
++	coinType     = "Coin"
++)
++
+ // NewDefaultContext with multile mounted stores
+ func NewDBContext(keys []storetypes.StoreKey, tkeys []storetypes.StoreKey) sdk.Context {
+ 	db := dbm.NewMemDB()
+@@ -86,19 +92,19 @@ var TestEIP712AllowedMsgs = []types.EIP712AllowedMsg{
+ 		MsgTypeUrl:       "/kava.evmutil.v1beta1.MsgConvertERC20ToCoin",
+ 		MsgValueTypeName: "MsgValueEVMConvertERC20ToCoin",
+ 		ValueTypes: []types.EIP712MsgAttrType{
+-			{Name: "initiator", Type: "string"},
+-			{Name: "receiver", Type: "string"},
+-			{Name: "kava_erc20_address", Type: "string"},
+-			{Name: "amount", Type: "string"},
++			{Name: "initiator", Type: eip712String},
++			{Name: "receiver", Type: eip712String},
++			{Name: "kava_erc20_address", Type: eip712String},
++			{Name: amountField, Type: eip712String},
+ 		},
+ 	},
+ 	{
+ 		MsgTypeUrl:       "/kava.evmutil.v1beta1.MsgConvertCoinToERC20",
+ 		MsgValueTypeName: "MsgValueEVMConvertCoinToERC20",
+ 		ValueTypes: []types.EIP712MsgAttrType{
+-			{Name: "initiator", Type: "string"},
+-			{Name: "receiver", Type: "string"},
+-			{Name: "amount", Type: "Coin"},
++			{Name: "initiator", Type: eip712String},
++			{Name: "receiver", Type: eip712String},
++			{Name: amountField, Type: coinType},
+ 		},
+ 	},
+ 	// x/earn
+@@ -106,8 +112,8 @@ var TestEIP712AllowedMsgs = []types.EIP712AllowedMsg{
+ 		MsgTypeUrl:       "/kava.earn.v1beta1.MsgDeposit",
+ 		MsgValueTypeName: "MsgValueEarnDeposit",
+ 		ValueTypes: []types.EIP712MsgAttrType{
+-			{Name: "depositor", Type: "string"},
+-			{Name: "amount", Type: "Coin"},
++			{Name: "depositor", Type: eip712String},
++			{Name: amountField, Type: coinType},
+ 			{Name: "strategy", Type: "int32"},
+ 		},
+ 	},
+@@ -115,8 +121,8 @@ var TestEIP712AllowedMsgs = []types.EIP712AllowedMsg{
+ 		MsgTypeUrl:       "/kava.earn.v1beta1.MsgWithdraw",
+ 		MsgValueTypeName: "MsgValueEarnWithdraw",
+ 		ValueTypes: []types.EIP712MsgAttrType{
+-			{Name: "from", Type: "string"},
+-			{Name: "amount", Type: "Coin"},
++			{Name: "from", Type: eip712String},
++			{Name: amountField, Type: coinType},
+ 			{Name: "strategy", Type: "int32"},
+ 		},
+ 	},

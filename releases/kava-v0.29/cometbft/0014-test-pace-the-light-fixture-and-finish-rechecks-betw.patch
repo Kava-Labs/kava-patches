@@ -1,0 +1,41 @@
+From 980524152a865a693cd0b00aae6c1374aff8f67f Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 14:39:35 -0700
+Subject: [PATCH] test: pace the light fixture and finish rechecks between
+ mempool batches
+
+---
+ light/example_test.go      | 2 ++
+ mempool/v0/reactor_test.go | 5 +++--
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/light/example_test.go b/light/example_test.go
+index f5cf1b8791afa67d1591f6e2d430a845cdc70122..b33d54f81a2f5b6344e3b65d590ba56e355fd333 100644
+--- a/light/example_test.go
++++ b/light/example_test.go
+@@ -157,6 +157,8 @@ func ExampleClient_VerifyLightBlockAtHeight() {
+ func TestMain(m *testing.M) {
+ 	// start a CometBFT node (and kvstore) in the background to test against
+ 	app := kvstore.NewApplication()
++	// Keep block time within the light client clock drift during the package tests.
++	rpctest.GetConfig().Consensus.SkipTimeoutCommit = false
+ 	node := rpctest.StartTendermint(app, rpctest.SuppressStdout)
+ 
+ 	code := m.Run()
+diff --git a/mempool/v0/reactor_test.go b/mempool/v0/reactor_test.go
+index f4e5f46bd9e8eed237735c4a2a56ea68324326b4..91a49c220c8090797721703919906fb8c5c35ddd 100644
+--- a/mempool/v0/reactor_test.go
++++ b/mempool/v0/reactor_test.go
+@@ -121,9 +121,10 @@ func TestReactorConcurrency(t *testing.T) {
+ 
+ 		// 1. flush the mempool
+ 		reactors[1].mempool.Flush()
+-	}
+ 
+-	wg.Wait()
++		// Finish this block’s updates before admitting the next batch of transactions.
++		wg.Wait()
++	}
+ }
+ 
+ // Send a bunch of txs to the first reactor's mempool, claiming it came from peer

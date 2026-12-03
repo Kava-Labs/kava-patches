@@ -7,10 +7,13 @@
     "deployed": "v0.37.18-kava.1",
     "release_branch": "kava-v0.37.18-release-2-x",
     "planned_tag": "v0.37.18-kava.2",
-    "review_commit": "3343f4c7eeead00ee9495bed3ffa993c63344769",
-    "tree": "514de5e74beccdea5c008bcba44cb7c00ecba719",
+    "review_commit": "e1429949317e515e77e1530a94b59402323ffea8",
+    "tree": "50f38e5632678072d49ea2ecb8f31f06fd816e16",
     "checkpoints": {
-      "1": "adcc1be082079e98f8a0e38ff3f176529c7be5dc"
+      "1": "adcc1be082079e98f8a0e38ff3f176529c7be5dc",
+      "6": "514de5e74beccdea5c008bcba44cb7c00ecba719",
+      "10": "9261fcc0334582ff213551eddd86571bbd9b55f3",
+      "15": "6e3540a03cf1356678ece4e35fd33660dc42d34c"
     }
   },
   "iavl": {
@@ -21,8 +24,11 @@
     "deployed": "v1.2.0-kava.2",
     "release_branch": "release/v1.2.9-kava-v0.29-x",
     "planned_tag": "v1.2.9-kava.1",
-    "review_commit": "50291d68ddd51a097b38213caf3522413614e450",
-    "tree": "75ca73539faffd05a6d94bc26c9ca9d44141b5b4"
+    "review_commit": "a3611eb040042779abf8c27d11d88f66f161c9f1",
+    "tree": "0420022c3f9ea823303647ba0e5f880d56a8ec20",
+    "checkpoints": {
+      "7": "75ca73539faffd05a6d94bc26c9ca9d44141b5b4"
+    }
   },
   "cosmos-sdk": {
     "upstream": "https://github.com/cosmos/cosmos-sdk.git",
@@ -32,8 +38,13 @@
     "deployed": "v0.47.15-iavl-v1-kava.1",
     "release_branch": "kava-v0.47.17-iavl-v1-release-x",
     "planned_tag": "v0.47.17-iavl-v1-kava.1",
-    "review_commit": "dce578676261ba98d6071338fdd2dbc1bc8121a3",
-    "tree": "02679caeabcf14b02e0734da0b300507ceef3399"
+    "review_commit": "6a421328436e44c49514f856b246056aaf671765",
+    "tree": "7df338cc45d929bb5d217797272f1ea4f2785c18",
+    "checkpoints": {
+      "15": "5ffea938c919606bd4b92c6130e2d0b9ed968cd6",
+      "17": "2c41df2bad41e03e650de5cc73f9bcfc166a4628",
+      "18": "852cba556f8306d2e7cb8c15d716f5464634b038"
+    }
   },
   "ethermint": {
     "upstream": "https://github.com/evmos/ethermint.git",
@@ -43,10 +54,11 @@
     "deployed": "v0.21.0-kava-v27.0",
     "release_branch": "kava/release/v0.29.0",
     "planned_tag": "v0.21.0-kava-v29.0",
-    "review_commit": "5b1cfe736e9cc4f6e17f5f0dedfd8d5d637db6f8",
-    "tree": "918b95b7a3740a1dbecda52f469fd4133125dbc3",
+    "review_commit": "70fac1aa55746713565800864544261d4a65d3ba",
+    "tree": "b501deec26b9a714d8581d4ba43a93da05c49cfa",
     "checkpoints": {
-      "17": "3e75fec09cc458ce38ad667e2fa123f83deff980"
+      "17": "3e75fec09cc458ce38ad667e2fa123f83deff980",
+      "30": "d460954748b446922c8129469eee23a76acced9f"
     }
   }
 }
