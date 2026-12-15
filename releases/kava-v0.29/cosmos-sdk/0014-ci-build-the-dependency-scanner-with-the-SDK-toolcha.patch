@@ -1,0 +1,29 @@
+From 98442c371d74ed08a8a8b8897629295d51302ba6 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:54:29 -0700
+Subject: [PATCH] ci: build the dependency scanner with the SDK toolchain
+
+---
+ .github/workflows/dependencies-review.yml | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/.github/workflows/dependencies-review.yml b/.github/workflows/dependencies-review.yml
+index 916f2ebf6a4c4b9ebb7cb66ef6206092c763a3fd..6e98d6a94a04de11852db61b45fd2fc2a1b191c5 100644
+--- a/.github/workflows/dependencies-review.yml
++++ b/.github/workflows/dependencies-review.yml
+@@ -8,12 +8,11 @@ jobs:
+   dependency-review:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/setup-go@v5
+-        with:
+-          go-version: "1.21"
+-          check-latest: true
+       - name: "Checkout Repository"
+         uses: actions/checkout@v3
++      - uses: actions/setup-go@v5
++        with:
++          go-version-file: go.mod
+       - name: "Dependency Review"
+         uses: actions/dependency-review-action@v3
+       - name: "Dependency audit"

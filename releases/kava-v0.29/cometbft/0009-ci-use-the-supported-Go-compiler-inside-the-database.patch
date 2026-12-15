@@ -1,0 +1,29 @@
+From fefef6ea673009a85e2ec0895b1e0826bd039fbe Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:48:06 -0700
+Subject: [PATCH] ci: use the supported Go compiler inside the database E2E
+ image
+
+---
+ test/e2e/docker/Dockerfile | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/test/e2e/docker/Dockerfile b/test/e2e/docker/Dockerfile
+index 919f36a8d96a0770c24a3d02a5e1eaf03d25149c..b5c5cb290e5b17ef3300344c2564f643ade42fb3 100644
+--- a/test/e2e/docker/Dockerfile
++++ b/test/e2e/docker/Dockerfile
+@@ -1,8 +1,14 @@
++FROM golang:1.27.4 AS go-toolchain
++
+ # We need to build in a Linux environment to support C libraries, e.g. RocksDB.
+ # We use Debian instead of Alpine, so that we can use binary database packages
+ # instead of spending time compiling them.
+ FROM cometbft/cometbft-db-testing:v0.9.5
+ 
++COPY --from=go-toolchain /usr/local/go /opt/go
++ENV GOROOT=/opt/go
++ENV PATH="/opt/go/bin:${PATH}"
++
+ RUN apt-get -qq update -y && apt-get -qq upgrade -y >/dev/null
+ 
+ # Set up build directory /src/cometbft

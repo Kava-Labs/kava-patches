@@ -1,0 +1,32 @@
+From bef0f01a1755db7b9a15d3be97def2a50bb1ac88 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 20:08:00 -0700
+Subject: [PATCH] build: run the Go 1.27 linter with its supported local CLI
+
+---
+ Makefile | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index ccaf07a756ef3a456e093f237167d5509b839932..8104b17c0f16696d721d83a04e3d875ff8cd8ca9 100644
+--- a/Makefile
++++ b/Makefile
+@@ -363,8 +363,7 @@ benchmark:
+ ###############################################################################
+ 
+ lint:
+-	@@test -n "$$golangci-lint version | awk '$4 >= 1.42')"
+-	golangci-lint run --out-format=tab -n
++	golangci-lint run --timeout 10m
+ 
+ lint-py:
+ 	flake8 --show-source --count --statistics \
+@@ -374,7 +373,7 @@ format:
+ 	find . -name '*.go' -type f -not -path "./vendor*" -not -path "*.git*" -not -path "./client/docs/statik/statik.go" -not -name '*.pb.go' -not -name '*.pb.gw.go' | xargs gofumpt -d -e -extra
+ 
+ lint-fix:
+-	golangci-lint run --fix --out-format=tab --issues-exit-code=0
++	golangci-lint run --fix --timeout 10m --issues-exit-code=0
+ .PHONY: lint lint-fix lint-py
+ 
+ format-fix:

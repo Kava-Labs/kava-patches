@@ -1,0 +1,73 @@
+From a929b5af52132832385b55598daf3a97dd837cb8 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 17:44:22 -0700
+Subject: [PATCH] server: validate embedded CometBFT mempool settings before
+ startup
+
+---
+ server/start.go     | 11 +++++++----
+ server/util_test.go | 22 ++++++++++++++++++++++
+ 2 files changed, 29 insertions(+), 4 deletions(-)
+
+diff --git a/server/start.go b/server/start.go
+index 9827f0a4c293f200b8a82b467b647e9727b8b76a..db2a11073f1b762962c4c3e122db62d888fc4183 100644
+--- a/server/start.go
++++ b/server/start.go
+@@ -318,6 +318,12 @@ func startStandAlone(ctx *Context, clientCtx client.Context, appCreator types.Ap
+ func startInProcess(ctx *Context, clientCtx client.Context, appCreator types.AppCreator) error {
+ 	cfg := ctx.Config
+ 	home := cfg.RootDir
++	gRPCOnly := ctx.Viper.GetBool(flagGRPCOnly)
++	if !gRPCOnly {
++		if err := cfg.Mempool.ValidateBasic(); err != nil {
++			return fmt.Errorf("invalid CometBFT mempool configuration: %w", err)
++		}
++	}
+ 
+ 	db, err := openDB(home, GetAppDBBackend(ctx.Viper))
+ 	if err != nil {
+@@ -358,10 +364,7 @@ func startInProcess(ctx *Context, clientCtx client.Context, appCreator types.App
+ 	}
+ 	genDocProvider := node.DefaultGenesisDocProviderFunc(cfg)
+ 
+-	var (
+-		tmNode   *node.Node
+-		gRPCOnly = ctx.Viper.GetBool(flagGRPCOnly)
+-	)
++	var tmNode *node.Node
+ 
+ 	if gRPCOnly {
+ 		ctx.Logger.Info("starting node in gRPC only mode; Tendermint is disabled")
+diff --git a/server/util_test.go b/server/util_test.go
+index 2b897c919258c1cc89df8e0d528582e0a11fd660..be8dd3c82cadad306e3126872c276f040a5a79a3 100644
+--- a/server/util_test.go
++++ b/server/util_test.go
+@@ -146,6 +146,28 @@ func TestInterceptConfigsPreRunHandlerReadsConfigToml(t *testing.T) {
+ 	}
+ }
+ 
++func TestStartRejectsInvalidMempoolGossipLimits(t *testing.T) {
++	for _, field := range []string{
++		"experimental_max_gossip_connections_to_persistent_peers",
++		"experimental_max_gossip_connections_to_non_persistent_peers",
++	} {
++		t.Run(field, func(t *testing.T) {
++			home := t.TempDir()
++			configDir := filepath.Join(home, "config")
++			require.NoError(t, os.Mkdir(configDir, 0700))
++			require.NoError(t, os.WriteFile(filepath.Join(configDir, "config.toml"), []byte("[mempool]\n"+field+" = -1\n"), 0600))
++
++			cmd := server.StartCmd(nil, home)
++			cmd.SetArgs([]string{"--home", home})
++			cmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
++				return server.InterceptConfigsPreRunHandler(cmd, "", nil, tmcfg.DefaultConfig())
++			}
++			ctx := context.WithValue(context.Background(), server.ServerContextKey, server.NewDefaultContext())
++			require.ErrorContains(t, cmd.ExecuteContext(ctx), field+" can't be negative")
++		})
++	}
++}
++
+ func TestInterceptConfigsPreRunHandlerReadsAppToml(t *testing.T) {
+ 	const testHaltTime = 1337
+ 	tempDir := t.TempDir()

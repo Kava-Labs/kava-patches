@@ -1,0 +1,246 @@
+From 8dde1621d9848e7800a1f38f0ced3f26b61b516f Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Wed, 2 Dec 2026 02:19:16 -0700
+Subject: [PATCH] ci: verify tagged Ethermint builds without uploading binaries
+
+Consolidate the final build configuration reviewed in Kava-Labs/ethermint#90. The reference source is v0.21.0-kava-v29.0.
+---
+ .github/workflows/goreleaser.yml | 66 +++++++++++++++++++++++---------
+ .goreleaser.yml                  | 48 ++++++++++++++---------
+ Makefile                         | 52 ++++++++++---------------
+ 3 files changed, 98 insertions(+), 68 deletions(-)
+
+diff --git a/.github/workflows/goreleaser.yml b/.github/workflows/goreleaser.yml
+index d2a2a1c1f28efc51e915eb9f468a71c61c34b683..20a6483959849c359ff88c523d5a90fc8c5c41d4 100644
+--- a/.github/workflows/goreleaser.yml
++++ b/.github/workflows/goreleaser.yml
+@@ -1,27 +1,57 @@
+-name: goreleaser
++name: Verify Ethermint builds
+ 
+ on:
++  pull_request:
++    paths:
++      - .github/workflows/goreleaser.yml
++      - .goreleaser.yml
++      - Makefile
+   push:
+     tags:
+       - "v*.*.*"
++
++permissions:
++  contents: read
++
++concurrency:
++  group: ethermint-builds-${{ github.ref }}
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++
++env:
++  # Check packaging PRs against the published v29 source and its pinned Go version.
++  RELEASE_TAG: ${{ github.event_name == 'pull_request' && 'v0.21.0-kava-v29.0' || github.ref_name }}
++
+ jobs:
+-  goreleaser:
+-    runs-on: ubuntu-latest
+-    environment: release
++  build:
++    runs-on: ubuntu-24.04
+     steps:
+-      - uses: actions/checkout@v3
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          path: packaging
++          persist-credentials: false
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+-          submodules: true
+-      - name: Set up Go
+-        uses: actions/setup-go@v6
++          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.RELEASE_TAG) }}
++          path: source
++          fetch-depth: 0
++          persist-credentials: false
++      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+         with:
+-          go-version-file: go.mod
+-      - name: release dry run
+-        run: make release-dry-run
+-      - name: setup release environment
+-        env:
+-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+-        run: |-
+-          echo 'GITHUB_TOKEN=${{secrets.GITHUB_TOKEN}}' > .release-env
+-      - name: release publish
+-        run: make release
+\ No newline at end of file
++          go-version-file: source/go.mod
++          cache: false
++      - name: Build the five targets from the source tag
++        run: |
++          test "$(git -C source rev-parse HEAD)" = "$(git -C source rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
++          make -C packaging release-archives RELEASE_SOURCE="$GITHUB_WORKSPACE/source"
++      - name: Verify checksums and run the Linux daemon
++        working-directory: source/dist
++        run: |
++          test "$(wc -l < checksums.txt)" -eq 5
++          sha256sum --strict --check checksums.txt
++          tar -xzf "ethermint_${RELEASE_TAG#v}_Linux_x86_64.tar.gz" -C "$RUNNER_TEMP" bin/ethermintd
++          daemon="$RUNNER_TEMP/bin/ethermintd"
++          "$daemon" version --long --output json | jq -e \
++            --arg version "${RELEASE_TAG#v}" --arg commit "$(git rev-parse HEAD)" --arg go "$(go env GOVERSION)" \
++            '.version == $version and .commit == $commit and .go == ("go version " + $go + " linux/amd64")'
++          "$daemon" init build-smoke --chain-id ethermint_9000-1 --home "$RUNNER_TEMP/node" >"$RUNNER_TEMP/init.log" 2>&1 || { cat "$RUNNER_TEMP/init.log"; exit 1; }
++          "$daemon" validate-genesis --home "$RUNNER_TEMP/node"
+diff --git a/.goreleaser.yml b/.goreleaser.yml
+index 081cc5832c000b00fb480bf6e80f432ceb677af1..d1d61aa4ef781a6d0f18310b611c737bf335a79e 100644
+--- a/.goreleaser.yml
++++ b/.goreleaser.yml
+@@ -1,3 +1,6 @@
++version: 2
++project_name: ethermint
++
+ before:
+   hooks:
+   - go mod download
+@@ -8,6 +11,7 @@ builds:
+     binary: bin/ethermintd
+     env:
+       - CGO_ENABLED=1
++      - MACOSX_DEPLOYMENT_TARGET=13.0
+       - CC=o64-clang
+       - CXX=o64-clang++
+     goos:
+@@ -23,6 +27,7 @@ builds:
+     binary: bin/ethermintd
+     env:
+       - CGO_ENABLED=1
++      - MACOSX_DEPLOYMENT_TARGET=13.0
+       - CC=oa64-clang
+       - CXX=oa64-clang++
+     goos:
+@@ -38,8 +43,8 @@ builds:
+     binary: bin/ethermintd
+     env:
+       - CGO_ENABLED=1
+-      - CC=gcc
+-      - CXX=g++
++      - CC=x86_64-linux-gnu-gcc
++      - CXX=x86_64-linux-gnu-g++
+     goos:
+       - linux
+     goarch:
+@@ -81,22 +86,27 @@ builds:
+       - -s -w -X github.com/cosmos/cosmos-sdk/version.Name=ethermint -X github.com/cosmos/cosmos-sdk/version.AppName=ethermintd -X github.com/cosmos/cosmos-sdk/version.Version={{.Version}} -X github.com/cosmos/cosmos-sdk/version.Commit={{.Commit}}
+ 
+ archives:
+-- name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+-  replacements:
+-    darwin: Darwin
+-    linux: Linux
+-    windows: Windows
+-    amd64: x86_64
+-  format_overrides:
+-    - goos: windows
+-      format: zip
+-  builds:
+-  - ethermintd-darwin
+-  - ethermintd-darwin-arm64
+-  - ethermintd-windows
+-  - ethermintd-linux
+-  - ethermintd-linux-arm64
+-  
++  - name_template: '{{ .ProjectName }}_{{ .Version }}_{{ title .Os }}_{{ if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}'
++    formats: [tar.gz]
++    format_overrides:
++      - goos: windows
++        formats: [zip]
++    builds_info:
++      owner: root
++      group: root
++      mtime: '{{ .CommitDate }}'
++    files:
++      - src: CHANGELOG.md
++        info: &document_info
++          owner: root
++          group: root
++          mode: 0644
++          mtime: '{{ .CommitDate }}'
++      - src: LICENSE
++        info: *document_info
++      - src: README.md
++        info: *document_info
++
+ checksum:
+   name_template: 'checksums.txt'
+ changelog:
+@@ -106,4 +116,4 @@ changelog:
+     - '^docs:'
+     - '^test:'
+ snapshot:
+-  name_template: "{{ .Tag }}-next"
+\ No newline at end of file
++  version_template: "{{ .Version }}-next"
+diff --git a/Makefile b/Makefile
+index 8104b17c0f16696d721d83a04e3d875ff8cd8ca9..c7c8a6dcdc46d17b2829ab436101094fae3a1765 100644
+--- a/Makefile
++++ b/Makefile
+@@ -169,38 +169,28 @@ build-all: tools build lint test vulncheck
+ ###                                Releasing                                ###
+ ###############################################################################
+ 
+-PACKAGE_NAME:=github.com/evmos/ethermint
+-GOLANG_CROSS_VERSION = v1.19
+-GOPATH ?= '$(HOME)/go'
++GOPATH ?= $(HOME)/go
++RELEASE_SOURCE ?= $(CURDIR)
++RELEASE_MODCACHE ?= $(shell go env GOMODCACHE)
++CONTAINER_ENGINE ?= docker
++# The image supplies GoReleaser v2.20.3 and the five CGO cross compilers.
++RELEASE_IMAGE := ghcr.io/goreleaser/goreleaser-cross:v1.27.3-4@sha256:0acd8827de9901bd99082eaa846304e74e1d3c60f05c09739feabcc8aa8fdbd8
++RELEASE_GO = $(shell awk '$$1 == "go" { print $$2; exit }' "$(RELEASE_SOURCE)/go.mod")
++RELEASE_RUN = $(CONTAINER_ENGINE) run --rm \
++    -e CGO_ENABLED=1 -e GOTOOLCHAIN=go$(RELEASE_GO) \
++    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
++    -v "$(RELEASE_SOURCE):/src" -v "$(RELEASE_MODCACHE):/go/pkg/mod" \
++    -v "$(CURDIR)/.goreleaser.yml:/etc/ethermint-release.yml:ro" -w /src
++RELEASE_ARGS = release --parallelism 1 --clean --config /etc/ethermint-release.yml
++
+ release-dry-run:
+-	docker run \
+-		--rm \
+-		--privileged \
+-		-e CGO_ENABLED=1 \
+-		-v /var/run/docker.sock:/var/run/docker.sock \
+-		-v `pwd`:/go/src/$(PACKAGE_NAME) \
+-		-v ${GOPATH}/pkg:/go/pkg \
+-		-w /go/src/$(PACKAGE_NAME) \
+-		ghcr.io/goreleaser/goreleaser-cross:${GOLANG_CROSS_VERSION} \
+-		--rm-dist --skip-validate --skip-publish --snapshot
+-
+-release:
+-	@if [ ! -f ".release-env" ]; then \
+-		echo "\033[91m.release-env is required for release\033[0m";\
+-		exit 1;\
+-	fi
+-	docker run \
+-		--rm \
+-		--privileged \
+-		-e CGO_ENABLED=1 \
+-		--env-file .release-env \
+-		-v /var/run/docker.sock:/var/run/docker.sock \
+-		-v `pwd`:/go/src/$(PACKAGE_NAME) \
+-		-w /go/src/$(PACKAGE_NAME) \
+-		ghcr.io/goreleaser/goreleaser-cross:${GOLANG_CROSS_VERSION} \
+-		release --rm-dist --skip-validate
+-
+-.PHONY: release-dry-run release
++	$(RELEASE_RUN) $(RELEASE_IMAGE) $(RELEASE_ARGS) --snapshot
++
++# Keep standalone daemon builds local; the fork release is a Go module tag.
++release release-archives:
++	$(RELEASE_RUN) $(RELEASE_IMAGE) $(RELEASE_ARGS) --skip=publish,announce
++
++.PHONY: release-dry-run release-archives release
+ 
+ ###############################################################################
+ ###                          Tools & Dependencies                           ###

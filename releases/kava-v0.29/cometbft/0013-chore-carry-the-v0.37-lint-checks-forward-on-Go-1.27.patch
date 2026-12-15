@@ -1,0 +1,644 @@
+From 0ae16e653cf1802b0f3028c7feec6ca7e02676d1 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 15:05:26 -0700
+Subject: [PATCH] chore: carry the v0.37 lint checks forward on Go 1.27
+
+---
+ .golangci.yml                               |  6 +++--
+ abci/client/grpc_client.go                  |  2 +-
+ abci/example/example_test.go                |  3 +--
+ abci/types/application.go                   |  4 +---
+ blocksync/reactor_test.go                   |  2 +-
+ crypto/secp256k1/secp256k1_internal_test.go |  2 +-
+ libs/json/decoder.go                        | 10 ++++-----
+ libs/json/encoder.go                        |  4 ++--
+ libs/json/types.go                          |  4 ++--
+ mempool/v1/mempool.go                       |  4 ++--
+ p2p/conn/connection.go                      |  2 +-
+ p2p/conn/connection_test.go                 |  9 +++-----
+ p2p/node_info_test.go                       |  2 +-
+ p2p/pex/addrbook.go                         | 20 +++++------------
+ privval/signer_client_test.go               |  5 +++--
+ proxy/multi_app_conn_test.go                |  3 +--
+ rpc/grpc/client_server.go                   |  2 +-
+ rpc/jsonrpc/client/http_json_client.go      |  2 +-
+ rpc/jsonrpc/client/ws_client.go             |  2 +-
+ rpc/jsonrpc/server/http_uri_handler.go      |  5 +++--
+ scripts/metricsgen/metricsgen.go            | 12 +++++-----
+ state/execution_test.go                     |  4 ++--
+ state/rollback_test.go                      |  4 ++--
+ test/e2e/generator/random.go                |  4 ++--
+ test/e2e/node/main.go                       | 25 ++++++++-------------
+ types/block_test.go                         |  4 ++--
+ types/utils.go                              |  2 +-
+ 27 files changed, 65 insertions(+), 83 deletions(-)
+
+diff --git a/.golangci.yml b/.golangci.yml
+index 1df3bc5c5a4031b878afe4413b7ba35e0e04b75e..44fe7ec100f17379b29dd565dd8f69984cbc2c23 100644
+--- a/.golangci.yml
++++ b/.golangci.yml
+@@ -62,7 +62,6 @@ linters:
+             - golang.org/x/crypto/nacl/box$
+             - golang.org/x/crypto/nacl/secretbox$
+             - golang.org/x/crypto/ripemd160$
+-            - golang.org/x/net/context$
+             - golang.org/x/net/netutil$
+             - golang.org/x/sync/semaphore$
+             - gonum.org/v1/gonum/stat$
+@@ -93,9 +92,12 @@ linters:
+             - github.com/stretchr/testify
+             - golang.org/x/crypto/bcrypt$
+             - golang.org/x/crypto/chacha20poly1305$
+-            - golang.org/x/net/context$
+             - google.golang.org/grpc$
+             - google.golang.org/protobuf/types/known/timestamppb$
++    # The v1 release enabled staticcheck, gosimple and stylecheck.
++    # v2 also includes optional quick fixes by default.
++    staticcheck:
++      checks: [all, "-QF*", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022"]
+     dogsled:
+       max-blank-identifiers: 3
+     gosec:
+diff --git a/abci/client/grpc_client.go b/abci/client/grpc_client.go
+index a1aa072a97696f7f916898a8eb9b149c2e4ce525..c6cca0bf336b8ac5d08008c0a4fa9765135c7ce7 100644
+--- a/abci/client/grpc_client.go
++++ b/abci/client/grpc_client.go
+@@ -1,12 +1,12 @@
+ package abcicli
+ 
+ import (
++	"context"
+ 	"fmt"
+ 	"net"
+ 	"sync"
+ 	"time"
+ 
+-	"golang.org/x/net/context"
+ 	"google.golang.org/grpc"
+ 
+ 	"github.com/cometbft/cometbft/abci/types"
+diff --git a/abci/example/example_test.go b/abci/example/example_test.go
+index fe7a226f13b732593505405541f8c072bc758fc6..f51c5fa9d68eb0a413993c4f4cdf7f3a3e3eb106 100644
+--- a/abci/example/example_test.go
++++ b/abci/example/example_test.go
+@@ -1,6 +1,7 @@
+ package example
+ 
+ import (
++	"context"
+ 	"fmt"
+ 	"math/rand"
+ 	"net"
+@@ -13,8 +14,6 @@ import (
+ 
+ 	"google.golang.org/grpc"
+ 
+-	"golang.org/x/net/context"
+-
+ 	"github.com/cometbft/cometbft/libs/log"
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+ 
+diff --git a/abci/types/application.go b/abci/types/application.go
+index 68ff8a4afdbf5071f1e105269b1981b96f0823d1..bce5f313e62beea880dc5bd917c4930fc960a60a 100644
+--- a/abci/types/application.go
++++ b/abci/types/application.go
+@@ -1,8 +1,6 @@
+ package types
+ 
+-import (
+-	context "golang.org/x/net/context"
+-)
++import "context"
+ 
+ //go:generate ../../scripts/mockery_generate.sh Application
+ 
+diff --git a/blocksync/reactor_test.go b/blocksync/reactor_test.go
+index 4a1ae6f5f20e949e943695bb3ec776bb722cc00c..703685da16fac08977d32b2809b37cf3b83ed667 100644
+--- a/blocksync/reactor_test.go
++++ b/blocksync/reactor_test.go
+@@ -231,7 +231,7 @@ func TestBadBlockStopsPeer(t *testing.T) {
+ 		require.NoError(t, err)
+ 	}()
+ 
+-	reactorPairs := make([]ReactorPair, 4)
++	reactorPairs := make([]ReactorPair, 4, 5)
+ 
+ 	reactorPairs[0] = newReactor(t, log.TestingLogger(), genDoc, privVals, maxBlockHeight)
+ 	reactorPairs[1] = newReactor(t, log.TestingLogger(), genDoc, privVals, 0)
+diff --git a/crypto/secp256k1/secp256k1_internal_test.go b/crypto/secp256k1/secp256k1_internal_test.go
+index 8fc27b1dd9be3f9ff8ae4df47a76248de086c12f..82cd981e470249b73b40ea0ec45358722044e6ba 100644
+--- a/crypto/secp256k1/secp256k1_internal_test.go
++++ b/crypto/secp256k1/secp256k1_internal_test.go
+@@ -11,7 +11,7 @@ import (
+ 
+ func Test_genPrivKey(t *testing.T) {
+ 
+-	empty := make([]byte, 32)
++	empty := make([]byte, 32, 64)
+ 	oneB := big.NewInt(1).Bytes()
+ 	onePadded := make([]byte, 32)
+ 	copy(onePadded[32-len(oneB):32], oneB)
+diff --git a/libs/json/decoder.go b/libs/json/decoder.go
+index 86ff27d39353cb593e655e517717cb1c549c6cf3..6bc88979bbe58e0a97478b04b391edfd1cc120ea 100644
+--- a/libs/json/decoder.go
++++ b/libs/json/decoder.go
+@@ -20,7 +20,7 @@ func decode(bz []byte, v interface{}) error {
+ 	}
+ 
+ 	rv := reflect.ValueOf(v)
+-	if rv.Kind() != reflect.Ptr {
++	if rv.Kind() != reflect.Pointer {
+ 		return errors.New("must decode into a pointer")
+ 	}
+ 	rv = rv.Elem()
+@@ -48,7 +48,7 @@ func decodeReflect(bz []byte, rv reflect.Value) error {
+ 	}
+ 
+ 	// Dereference-and-construct pointers, to handle nested pointers.
+-	for rv.Kind() == reflect.Ptr {
++	for rv.Kind() == reflect.Pointer {
+ 		if rv.IsNil() {
+ 			rv.Set(reflect.New(rv.Type().Elem()))
+ 		}
+@@ -219,7 +219,7 @@ func decodeReflectInterface(bz []byte, rv reflect.Value) error {
+ 	}
+ 
+ 	// Dereference-and-construct pointers, to handle nested pointers.
+-	for rv.Kind() == reflect.Ptr {
++	for rv.Kind() == reflect.Pointer {
+ 		if rv.IsNil() {
+ 			rv.Set(reflect.New(rv.Type().Elem()))
+ 		}
+@@ -256,13 +256,13 @@ func decodeReflectInterface(bz []byte, rv reflect.Value) error {
+ }
+ 
+ func decodeStdlib(bz []byte, rv reflect.Value) error {
+-	if !rv.CanAddr() && rv.Kind() != reflect.Ptr {
++	if !rv.CanAddr() && rv.Kind() != reflect.Pointer {
+ 		return errors.New("value must be addressable or pointer")
+ 	}
+ 
+ 	// Make sure we are unmarshaling into a pointer.
+ 	target := rv
+-	if rv.Kind() != reflect.Ptr {
++	if rv.Kind() != reflect.Pointer {
+ 		target = reflect.New(rv.Type())
+ 	}
+ 	if err := json.Unmarshal(bz, target.Interface()); err != nil {
+diff --git a/libs/json/encoder.go b/libs/json/encoder.go
+index 67112384fdbaaaf8a19d436e458ffa33d7984d53..edcb34d5cbe8e3b854130cc533119efb915e8b05 100644
+--- a/libs/json/encoder.go
++++ b/libs/json/encoder.go
+@@ -66,7 +66,7 @@ func encodeReflect(w *bytes.Buffer, rv reflect.Value) error {
+ 	}
+ 
+ 	// Recursively dereference if pointer.
+-	for rv.Kind() == reflect.Ptr {
++	for rv.Kind() == reflect.Pointer {
+ 		if rv.IsNil() {
+ 			return writeStr(w, "null")
+ 		}
+@@ -214,7 +214,7 @@ func encodeReflectStruct(w *bytes.Buffer, rv reflect.Value) error {
+ 
+ func encodeReflectInterface(w *bytes.Buffer, rv reflect.Value) error {
+ 	// Get concrete value and dereference pointers.
+-	for rv.Kind() == reflect.Ptr || rv.Kind() == reflect.Interface {
++	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
+ 		if rv.IsNil() {
+ 			return writeStr(w, "null")
+ 		}
+diff --git a/libs/json/types.go b/libs/json/types.go
+index 4d9a0e229c8bd75426808eff33cf768b3ffd5984..d28dcc8caeb8ec17c1093065b614c1d3c555f0f5 100644
+--- a/libs/json/types.go
++++ b/libs/json/types.go
+@@ -60,7 +60,7 @@ func (t *types) register(name string, rt reflect.Type) error {
+ 	// If this is a pointer type, we recursively resolve until we get a bare type, but register that
+ 	// we should return pointers.
+ 	returnPtr := false
+-	for rt.Kind() == reflect.Ptr {
++	for rt.Kind() == reflect.Pointer {
+ 		returnPtr = true
+ 		rt = rt.Elem()
+ 	}
+@@ -96,7 +96,7 @@ func (t *types) lookup(name string) (reflect.Type, bool) {
+ 
+ // name looks up the name of a type, or empty if not registered. Unwraps pointers as necessary.
+ func (t *types) name(rt reflect.Type) string {
+-	for rt.Kind() == reflect.Ptr {
++	for rt.Kind() == reflect.Pointer {
+ 		rt = rt.Elem()
+ 	}
+ 	t.RLock()
+diff --git a/mempool/v1/mempool.go b/mempool/v1/mempool.go
+index 301109c36fcb7248a90d55e0a29a9467611a292b..65d2221500c7e4fbdc475e1cd8436eccc194d6a5 100644
+--- a/mempool/v1/mempool.go
++++ b/mempool/v1/mempool.go
+@@ -325,7 +325,7 @@ func (txmp *TxMempool) allEntriesSorted() []*WrappedTx {
+ func (txmp *TxMempool) ReapMaxBytesMaxGas(maxBytes, maxGas int64) types.Txs {
+ 	var totalGas, totalBytes int64
+ 
+-	var keep []types.Tx //nolint:prealloc
++	var keep []types.Tx
+ 	for _, w := range txmp.allEntriesSorted() {
+ 		// N.B. When computing byte size, we need to include the overhead for
+ 		// encoding as protobuf to send to the application.
+@@ -356,7 +356,7 @@ func (txmp *TxMempool) TxsFront() *clist.CElement { return txmp.txs.Front() }
+ // The result may have fewer than max elements (possibly zero) if the mempool
+ // does not have that many transactions available.
+ func (txmp *TxMempool) ReapMaxTxs(max int) types.Txs {
+-	var keep []types.Tx //nolint:prealloc
++	var keep []types.Tx
+ 
+ 	for _, w := range txmp.allEntriesSorted() {
+ 		if max >= 0 && len(keep) >= max {
+diff --git a/p2p/conn/connection.go b/p2p/conn/connection.go
+index 084e5328c744517cba2f55f6c08c7e82b13e35b5..7daf44f38fc6fe4bccafef20723721b2dd9f7fbf 100644
+--- a/p2p/conn/connection.go
++++ b/p2p/conn/connection.go
+@@ -190,7 +190,7 @@ func NewMConnectionWithConfig(
+ 
+ 	// Create channels
+ 	var channelsIdx = map[byte]*Channel{}
+-	var channels = []*Channel{}
++	channels := make([]*Channel, 0, len(chDescs))
+ 
+ 	for _, desc := range chDescs {
+ 		channel := newChannel(mconn, *desc)
+diff --git a/p2p/conn/connection_test.go b/p2p/conn/connection_test.go
+index 9e956c2f3e79c6512585fd3b96743138955c5a0a..12074388a3cf8c05002f326e981cd55895d9a4bd 100644
+--- a/p2p/conn/connection_test.go
++++ b/p2p/conn/connection_test.go
+@@ -59,14 +59,10 @@ func TestMConnectionSendFlushStop(t *testing.T) {
+ 	msgLength := 14
+ 
+ 	// start the reader in a new routine, so we can flush
+-	errCh := make(chan error)
++	errCh := make(chan error, 1)
+ 	go func() {
+ 		msgB := make([]byte, msgLength)
+ 		_, err := server.Read(msgB)
+-		if err != nil {
+-			t.Error(err)
+-			return
+-		}
+ 		errCh <- err
+ 	}()
+ 
+@@ -75,7 +71,8 @@ func TestMConnectionSendFlushStop(t *testing.T) {
+ 
+ 	timer := time.NewTimer(3 * time.Second)
+ 	select {
+-	case <-errCh:
++	case err := <-errCh:
++		require.NoError(t, err)
+ 	case <-timer.C:
+ 		t.Error("timed out waiting for msgs to be read")
+ 	}
+diff --git a/p2p/node_info_test.go b/p2p/node_info_test.go
+index f1c43e3521744daf17c995f61069037e721ef2bb..06ad190318684d11555160b55bf1c6e7caf7c855 100644
+--- a/p2p/node_info_test.go
++++ b/p2p/node_info_test.go
+@@ -18,7 +18,7 @@ func TestNodeInfoValidate(t *testing.T) {
+ 	for i := 0; i < maxNumChannels; i++ {
+ 		channels[i] = byte(i)
+ 	}
+-	dupChannels := make([]byte, 5)
++	dupChannels := make([]byte, 5, 6)
+ 	copy(dupChannels, channels[:5])
+ 	dupChannels = append(dupChannels, testCh)
+ 
+diff --git a/p2p/pex/addrbook.go b/p2p/pex/addrbook.go
+index 857a6a063fb22cb378527cde362ed2e9374abbe1..4904f7f781a6aabc25be2a64478bccc22a8bae17 100644
+--- a/p2p/pex/addrbook.go
++++ b/p2p/pex/addrbook.go
+@@ -111,7 +111,7 @@ type addrBook struct {
+ 
+ func newHashKey() []byte {
+ 	result := make([]byte, highwayhash.Size)
+-	crand.Read(result) //nolint:errcheck // ignore error
++	crand.Read(result)
+ 	return result
+ }
+ 
+@@ -828,10 +828,8 @@ func (a *addrBook) addBadPeer(addr *p2p.NetAddress, banTime time.Duration) bool
+ 
+ // hash(key + sourcegroup + int64(hash(key + group + sourcegroup)) % bucket_per_group) % num_new_buckets
+ func (a *addrBook) calcNewBucket(addr, src *p2p.NetAddress) (int, error) {
+-	data1 := []byte{}
+-	data1 = append(data1, []byte(a.key)...)
+-	data1 = append(data1, []byte(a.groupKey(addr))...)
+-	data1 = append(data1, []byte(a.groupKey(src))...)
++	srcGroup := a.groupKey(src)
++	data1 := []byte(a.key + a.groupKey(addr) + srcGroup)
+ 	hash1, err := a.hash(data1)
+ 	if err != nil {
+ 		return 0, err
+@@ -840,9 +838,7 @@ func (a *addrBook) calcNewBucket(addr, src *p2p.NetAddress) (int, error) {
+ 	hash64 %= newBucketsPerGroup
+ 	var hashbuf [8]byte
+ 	binary.BigEndian.PutUint64(hashbuf[:], hash64)
+-	data2 := []byte{}
+-	data2 = append(data2, []byte(a.key)...)
+-	data2 = append(data2, a.groupKey(src)...)
++	data2 := []byte(a.key + srcGroup)
+ 	data2 = append(data2, hashbuf[:]...)
+ 
+ 	hash2, err := a.hash(data2)
+@@ -855,9 +851,7 @@ func (a *addrBook) calcNewBucket(addr, src *p2p.NetAddress) (int, error) {
+ 
+ // hash(key + group + int64(hash(key + addr)) % buckets_per_group) % num_old_buckets
+ func (a *addrBook) calcOldBucket(addr *p2p.NetAddress) (int, error) {
+-	data1 := []byte{}
+-	data1 = append(data1, []byte(a.key)...)
+-	data1 = append(data1, []byte(addr.String())...)
++	data1 := []byte(a.key + addr.String())
+ 	hash1, err := a.hash(data1)
+ 	if err != nil {
+ 		return 0, err
+@@ -866,9 +860,7 @@ func (a *addrBook) calcOldBucket(addr *p2p.NetAddress) (int, error) {
+ 	hash64 %= oldBucketsPerGroup
+ 	var hashbuf [8]byte
+ 	binary.BigEndian.PutUint64(hashbuf[:], hash64)
+-	data2 := []byte{}
+-	data2 = append(data2, []byte(a.key)...)
+-	data2 = append(data2, a.groupKey(addr)...)
++	data2 := []byte(a.key + a.groupKey(addr))
+ 	data2 = append(data2, hashbuf[:]...)
+ 
+ 	hash2, err := a.hash(data2)
+diff --git a/privval/signer_client_test.go b/privval/signer_client_test.go
+index a7a4fbd2a03adaf821c5a20542bfb262baa36383..d2a1e7bcd9c28f57aa43b816985c076fbaf04bc2 100644
+--- a/privval/signer_client_test.go
++++ b/privval/signer_client_test.go
+@@ -25,10 +25,11 @@ type signerTestCase struct {
+ }
+ 
+ func getSignerTestCases(t *testing.T) []signerTestCase {
+-	testCases := make([]signerTestCase, 0)
++	dialers := getDialerTestCases(t)
++	testCases := make([]signerTestCase, 0, len(dialers))
+ 
+ 	// Get test cases for each possible dialer (DialTCP / DialUnix / etc)
+-	for _, dtc := range getDialerTestCases(t) {
++	for _, dtc := range dialers {
+ 		chainID := cmtrand.Str(12)
+ 		mockPV := types.NewMockPV()
+ 
+diff --git a/proxy/multi_app_conn_test.go b/proxy/multi_app_conn_test.go
+index 2c6e3e51ef08f6fdb61db7a298248b01c7a69a34..5a813c06867f171663bea266414744b59512dba0 100644
+--- a/proxy/multi_app_conn_test.go
++++ b/proxy/multi_app_conn_test.go
+@@ -53,8 +53,7 @@ func TestAppConns_Failure(t *testing.T) {
+ 	}()
+ 
+ 	quitCh := make(chan struct{})
+-	var recvQuitCh <-chan struct{} //nolint:gosimple
+-	recvQuitCh = quitCh
++	var recvQuitCh <-chan struct{} = quitCh
+ 
+ 	clientCreatorMock := &mocks.ClientCreator{}
+ 
+diff --git a/rpc/grpc/client_server.go b/rpc/grpc/client_server.go
+index 60d646d38a3d3c1546f939bdfd3baf8d48309600..638deb91261b61dd0358524b2bf50924714c9252 100644
+--- a/rpc/grpc/client_server.go
++++ b/rpc/grpc/client_server.go
+@@ -1,9 +1,9 @@
+ package coregrpc
+ 
+ import (
++	"context"
+ 	"net"
+ 
+-	"golang.org/x/net/context"
+ 	"google.golang.org/grpc"
+ 
+ 	cmtnet "github.com/cometbft/cometbft/libs/net"
+diff --git a/rpc/jsonrpc/client/http_json_client.go b/rpc/jsonrpc/client/http_json_client.go
+index ebe91e8a34006e5f3e0361d719078ba0ffa0c79d..3e402294b21b0d3dd887205e0e8ce9b9cdf46db6 100644
+--- a/rpc/jsonrpc/client/http_json_client.go
++++ b/rpc/jsonrpc/client/http_json_client.go
+@@ -411,7 +411,7 @@ func DefaultHTTPClient(remoteAddr string) (*http.Client, error) {
+ 		Transport: &http.Transport{
+ 			// Set to true to prevent GZIP-bomb DoS attacks
+ 			DisableCompression: true,
+-			Dial:               dialFn,
++			Dial:               dialFn, //nolint:staticcheck // Preserve the custom TCP and Unix dialer shared with the WebSocket client.
+ 		},
+ 	}
+ 
+diff --git a/rpc/jsonrpc/client/ws_client.go b/rpc/jsonrpc/client/ws_client.go
+index 77a189eb599a2ff1d5fb0ef71141a5d5934e8584..f5000780b93844491831bac78b017d14bb1b5158 100644
+--- a/rpc/jsonrpc/client/ws_client.go
++++ b/rpc/jsonrpc/client/ws_client.go
+@@ -361,7 +361,7 @@ func (c *WSClient) reconnectRoutine() {
+ 		LOOP:
+ 			for {
+ 				select {
+-				case <-c.reconnectAfter:
++				case <-c.reconnectAfter: //nolint:errcheck // A reconnect already handled these duplicate notifications.
+ 				default:
+ 					break LOOP
+ 				}
+diff --git a/rpc/jsonrpc/server/http_uri_handler.go b/rpc/jsonrpc/server/http_uri_handler.go
+index 6381d91d70f901d9be9b4fbfd5d68ac87052a305..9511897ab1f27f59299529b03c5fff65393f1219 100644
+--- a/rpc/jsonrpc/server/http_uri_handler.go
++++ b/rpc/jsonrpc/server/http_uri_handler.go
+@@ -37,7 +37,6 @@ func makeHTTPHandler(rpcFunc *RPCFunc, logger log.Logger) func(http.ResponseWrit
+ 		logger.Debug("HTTP HANDLER", "req", r)
+ 
+ 		ctx := &types.Context{HTTPReq: r}
+-		args := []reflect.Value{reflect.ValueOf(ctx)}
+ 
+ 		fnArgs, err := httpParamsToArgs(rpcFunc, r)
+ 		if err != nil {
+@@ -49,6 +48,8 @@ func makeHTTPHandler(rpcFunc *RPCFunc, logger log.Logger) func(http.ResponseWrit
+ 			}
+ 			return
+ 		}
++		args := make([]reflect.Value, 1, 1+len(fnArgs))
++		args[0] = reflect.ValueOf(ctx)
+ 		args = append(args, fnArgs...)
+ 
+ 		returns := rpcFunc.f.Call(args)
+@@ -126,7 +127,7 @@ func jsonStringToArg(rt reflect.Type, arg string) (reflect.Value, error) {
+ }
+ 
+ func nonJSONStringToArg(rt reflect.Type, arg string) (reflect.Value, bool, error) {
+-	if rt.Kind() == reflect.Ptr {
++	if rt.Kind() == reflect.Pointer {
+ 		rv1, ok, err := nonJSONStringToArg(rt.Elem(), arg)
+ 		switch {
+ 		case err != nil:
+diff --git a/scripts/metricsgen/metricsgen.go b/scripts/metricsgen/metricsgen.go
+index 9f4df7b7b75694f54d79ecb7f45c90e6aab2971d..5a895baf9d07c0bc8ed80d8d54462777b83e8e55 100644
+--- a/scripts/metricsgen/metricsgen.go
++++ b/scripts/metricsgen/metricsgen.go
+@@ -154,7 +154,7 @@ func ignoreTestFiles(f fs.FileInfo) bool {
+ // struct and builds a TemplateData using the data obtained from the abstract syntax tree.
+ func ParseMetricsDir(dir string, structName string) (TemplateData, error) {
+ 	fs := token.NewFileSet()
+-	d, err := parser.ParseDir(fs, dir, ignoreTestFiles, parser.ParseComments)
++	d, err := parser.ParseDir(fs, dir, ignoreTestFiles, parser.ParseComments) //nolint:staticcheck // Generate metrics from files for all build tags.
+ 	if err != nil {
+ 		return TemplateData{}, err
+ 	}
+@@ -270,7 +270,7 @@ func extractHelpMessage(cg *ast.CommentGroup) string {
+ 	if cg == nil {
+ 		return ""
+ 	}
+-	var help []string //nolint: prealloc
++	var help []string
+ 	for _, c := range cg.List {
+ 		mt := strings.TrimPrefix(c.Text, "//metrics:")
+ 		if mt != c.Text {
+@@ -289,11 +289,11 @@ func extractLabels(bl *ast.BasicLit) string {
+ 	if bl != nil {
+ 		t := reflect.StructTag(strings.Trim(bl.Value, "`"))
+ 		if v := t.Get(labelsTag); v != "" {
+-			var res []string
+-			for _, s := range strings.Split(v, ",") {
+-				res = append(res, strconv.Quote(strings.TrimSpace(s)))
++			labels := strings.Split(v, ",")
++			for i, label := range labels {
++				labels[i] = strconv.Quote(strings.TrimSpace(label))
+ 			}
+-			return strings.Join(res, ",")
++			return strings.Join(labels, ",")
+ 		}
+ 	}
+ 	return ""
+diff --git a/state/execution_test.go b/state/execution_test.go
+index 99ba35b02f12b7596202d31259f8b29fbd5a3c1f..1818ec5ab7657b574c2e5498bec644afc61e9b87 100644
+--- a/state/execution_test.go
++++ b/state/execution_test.go
+@@ -286,11 +286,11 @@ func TestProcessProposal(t *testing.T) {
+ 
+ 	block0, err := makeBlock(state, height-1, new(types.Commit))
+ 	require.NoError(t, err)
+-	lastCommitSig := []types.CommitSig{}
++	lastCommitSig := make([]types.CommitSig, 0, len(privVals))
+ 	partSet, err := block0.MakePartSet(types.BlockPartSizeBytes)
+ 	require.NoError(t, err)
+ 	blockID := types.BlockID{Hash: block0.Hash(), PartSetHeader: partSet.Header()}
+-	voteInfos := []abci.VoteInfo{}
++	voteInfos := make([]abci.VoteInfo, 0, len(privVals))
+ 	for _, privVal := range privVals {
+ 		pk, err := privVal.GetPubKey()
+ 		require.NoError(t, err)
+diff --git a/state/rollback_test.go b/state/rollback_test.go
+index 61bce2a892974febd8ff01ae668c4c689059a547..aa317fa798b2abc0a1dbb7fbd0ffc1f49f21095d 100644
+--- a/state/rollback_test.go
++++ b/state/rollback_test.go
+@@ -275,8 +275,8 @@ func makeBlockIDRandom() types.BlockID {
+ 		blockHash   = make([]byte, tmhash.Size)
+ 		partSetHash = make([]byte, tmhash.Size)
+ 	)
+-	rand.Read(blockHash)   //nolint: errcheck // ignore errcheck for read
+-	rand.Read(partSetHash) //nolint: errcheck // ignore errcheck for read
++	rand.Read(blockHash)
++	rand.Read(partSetHash)
+ 	return types.BlockID{
+ 		Hash: blockHash,
+ 		PartSetHeader: types.PartSetHeader{
+diff --git a/test/e2e/generator/random.go b/test/e2e/generator/random.go
+index 4312eb30d7030874512e00842af0e51de4e2c0f2..b139d9fc11b4347087e94ba8852fbd8614d4d350 100644
+--- a/test/e2e/generator/random.go
++++ b/test/e2e/generator/random.go
+@@ -22,7 +22,7 @@ import (
+ // {"foo": 3, "bar": 5}
+ // {"foo": 3, "bar": 6}
+ func combinations(items map[string][]interface{}) []map[string]interface{} {
+-	keys := []string{}
++	keys := make([]string, 0, len(items))
+ 	for key := range items {
+ 		keys = append(keys, key)
+ 	}
+@@ -73,11 +73,11 @@ func (pc probSetChoice) Choose(r *rand.Rand) []string {
+ type uniformSetChoice []string
+ 
+ func (usc uniformSetChoice) Choose(r *rand.Rand) []string {
+-	choices := []string{}
+ 	indexes := r.Perm(len(usc))
+ 	if len(indexes) > 1 {
+ 		indexes = indexes[:1+r.Intn(len(indexes)-1)]
+ 	}
++	choices := make([]string, 0, len(indexes))
+ 	for _, i := range indexes {
+ 		choices = append(choices, usc[i])
+ 	}
+diff --git a/test/e2e/node/main.go b/test/e2e/node/main.go
+index 086701d6d751d324a308a4e451a49f8201b59cbf..19daeb52f0541da8684c538d2a26e06e5ca1a322 100644
+--- a/test/e2e/node/main.go
++++ b/test/e2e/node/main.go
+@@ -39,19 +39,19 @@ func main() {
+ 		fmt.Printf("Usage: %v <configfile>", os.Args[0])
+ 		return
+ 	}
+-	configFile := ""
+-	if len(os.Args) == 2 {
+-		configFile = os.Args[1]
+-	}
+-
+-	if err := run(configFile); err != nil {
++	if err := start(os.Args[1]); err != nil {
+ 		logger.Error(err.Error())
+ 		os.Exit(1)
+ 	}
++
++	// Apparently there's no way to wait for the server, so we just sleep
++	for {
++		time.Sleep(1 * time.Hour)
++	}
+ }
+ 
+-// run runs the application - basically like main() with error handling.
+-func run(configFile string) error {
++// start starts the configured node and application services.
++func start(configFile string) error {
+ 	cfg, err := LoadConfig(configFile)
+ 	if err != nil {
+ 		return err
+@@ -80,14 +80,7 @@ func run(configFile string) error {
+ 	default:
+ 		err = fmt.Errorf("invalid protocol %q", cfg.Protocol)
+ 	}
+-	if err != nil {
+-		return err
+-	}
+-
+-	// Apparently there's no way to wait for the server, so we just sleep
+-	for {
+-		time.Sleep(1 * time.Hour)
+-	}
++	return err
+ }
+ 
+ // startApp starts the application server, listening for connections from CometBFT.
+diff --git a/types/block_test.go b/types/block_test.go
+index 615e265f032c311fb72ae6547f79e18a99de2328..7d5d51003128e46af401d2e389978b87ce5870ca 100644
+--- a/types/block_test.go
++++ b/types/block_test.go
+@@ -188,8 +188,8 @@ func makeBlockIDRandom() BlockID {
+ 		blockHash   = make([]byte, tmhash.Size)
+ 		partSetHash = make([]byte, tmhash.Size)
+ 	)
+-	rand.Read(blockHash)   //nolint: errcheck // ignore errcheck for read
+-	rand.Read(partSetHash) //nolint: errcheck // ignore errcheck for read
++	rand.Read(blockHash)
++	rand.Read(partSetHash)
+ 	return BlockID{blockHash, PartSetHeader{123, partSetHash}}
+ }
+ 
+diff --git a/types/utils.go b/types/utils.go
+index 60e82fe3fd7c230b815e42ddea9097b6a0746833..b8eed56b687c753107c53453bf27f78c48181e45 100644
+--- a/types/utils.go
++++ b/types/utils.go
+@@ -10,7 +10,7 @@ import "reflect"
+ func isTypedNil(o interface{}) bool {
+ 	rv := reflect.ValueOf(o)
+ 	switch rv.Kind() {
+-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Ptr, reflect.Slice:
++	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+ 		return rv.IsNil()
+ 	default:
+ 		return false

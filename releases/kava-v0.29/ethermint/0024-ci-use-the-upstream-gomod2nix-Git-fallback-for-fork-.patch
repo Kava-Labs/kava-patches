@@ -1,0 +1,31 @@
+From ea31f9bc8fd2a110746d38c3d9517bb81b98996e Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:51:19 -0700
+Subject: [PATCH 24/24] ci: use the upstream gomod2nix Git fallback for fork
+ archives
+
+---
+ nix/sources.json | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/nix/sources.json b/nix/sources.json
+index 30855816ed3f16970f0eed767dc8752e505fbd9a..1cefe2beaf7c6d7c92294b48f7e35c3786415a29 100644
+--- a/nix/sources.json
++++ b/nix/sources.json
+@@ -15,12 +15,12 @@
+         "branch": "master",
+         "description": "Convert applications using Go modules to Nix expressions",
+         "homepage": null,
+-        "owner": "tweag",
++        "owner": "nix-community",
+         "repo": "gomod2nix",
+-        "rev": "30e3c3a9ec4ac8453282ca7f67fca9e1da12c3e6",
+-        "sha256": "1m0q0p1xidsp61xfrbj8ld1dqk3fhyrfifxj2ks36yjbnzmi1x69",
++        "rev": "be828766411cad04c194c8f714d46aa2b2596362",
++        "sha256": "1ddcs1ij0wfzsl633nypiqb9qkrydnq603lpqjxjd7kz0di9d9ii",
+         "type": "tarball",
+-        "url": "https://github.com/tweag/gomod2nix/archive/30e3c3a9ec4ac8453282ca7f67fca9e1da12c3e6.tar.gz",
++        "url": "https://github.com/nix-community/gomod2nix/archive/be828766411cad04c194c8f714d46aa2b2596362.tar.gz",
+         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
+     },
+     "niv": {

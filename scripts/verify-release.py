@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay each series at its upstream tag and compare it with the reviewed fork."""
+"""Replay each patch series and verify its reviewed and published trees."""
 import argparse
 import json
 import subprocess
@@ -24,10 +24,16 @@ def verify(directory, name, spec, local):
         raise SystemExit(f"Empty patch series for {name}")
     with tempfile.TemporaryDirectory() as tmp:
         git(tmp, "init", "--quiet")
-        upstream = str(local / name) if local else spec["upstream"]
+        # A background Git maintenance process can outlive this scratch checkout.
+        git(tmp, "config", "maintenance.auto", "false")
         fork = str(local / name) if local else spec["fork"]
-        git(tmp, "fetch", "--quiet", "--no-tags", "--depth=1", upstream,
-            "refs/tags/" + spec["upstream_tag"])
+        if "upstream" in spec:
+            upstream = str(local / name) if local else spec["upstream"]
+            base_ref = "refs/tags/" + spec["upstream_tag"]
+        else:
+            upstream = fork
+            base_ref = spec["base"]
+        git(tmp, "fetch", "--quiet", "--no-tags", "--depth=1", upstream, base_ref)
         check(git(tmp, "rev-parse", "FETCH_HEAD^{commit}"), spec["base"], name)
         git(tmp, "checkout", "--quiet", "--detach", spec["base"])
         for index, patch in enumerate(patches, 1):
@@ -42,6 +48,12 @@ def verify(directory, name, spec, local):
         check(result, spec["tree"], name)
         git(tmp, "fetch", "--quiet", "--no-tags", "--depth=1", fork, spec["review_commit"])
         check(result, git(tmp, "rev-parse", "FETCH_HEAD^{tree}"), name + " fork")
+        if "upstream" in spec:
+            tag = spec["release_tag"]
+            git(tmp, "fetch", "--quiet", "--no-tags", "--depth=1", fork, "refs/tags/" + tag)
+            check(git(tmp, "rev-parse", "FETCH_HEAD^{commit}"), spec["release_commit"], tag)
+            check(git(tmp, "rev-parse", "FETCH_HEAD^{tree}"), result, tag)
+            name = f"{name} {tag}"
         print(f"{name}: {len(patches)} patches reproduce {result}", flush=True)
 
 

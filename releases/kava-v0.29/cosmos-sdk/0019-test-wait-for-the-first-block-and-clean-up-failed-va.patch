@@ -1,0 +1,71 @@
+From f00f584fbddcfd04891f4413cc09a4939f2529b4 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 12:30:32 -0700
+Subject: [PATCH] test: wait for the first block and clean up failed validator
+ starts
+
+---
+ simapp/testutil_network_test.go | 20 ++++++++++++++++++++
+ testutil/network/network.go     |  5 ++++-
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/simapp/testutil_network_test.go b/simapp/testutil_network_test.go
+index f12cbae39dfa686a90eca4f013a9a6f0fab2831c..2e2ada4f29f623fb5a11e34dab162d0ae1107e28 100644
+--- a/simapp/testutil_network_test.go
++++ b/simapp/testutil_network_test.go
+@@ -1,9 +1,12 @@
+ package simapp_test
+ 
+ import (
++	"net"
++	"syscall"
+ 	"testing"
+ 	"time"
+ 
++	"github.com/stretchr/testify/require"
+ 	"github.com/stretchr/testify/suite"
+ 
+ 	"cosmossdk.io/simapp"
+@@ -40,3 +43,20 @@ func (s *IntegrationTestSuite) TestNetwork_Liveness() {
+ func TestIntegrationTestSuite(t *testing.T) {
+ 	suite.Run(t, new(IntegrationTestSuite))
+ }
++
++func TestNetworkAfterFailedStartup(t *testing.T) {
++	listener, err := net.Listen("tcp", "127.0.0.1:0")
++	require.NoError(t, err)
++	defer listener.Close()
++
++	cfg := network.DefaultConfig(simapp.NewTestNetworkFixture)
++	cfg.NumValidators = 1
++	cfg.GRPCAddress = listener.Addr().String()
++	_, err = network.New(t, t.TempDir(), cfg)
++	require.ErrorIs(t, err, syscall.EADDRINUSE)
++
++	cfg.GRPCAddress = ""
++	next, err := network.New(t, t.TempDir(), cfg)
++	require.NoError(t, err)
++	next.Cleanup()
++}
+diff --git a/testutil/network/network.go b/testutil/network/network.go
+index d89c47655b2cc251690e8bbdd7069e1a0050d2e2..4006815d3fa2a6014d39ec739d198280036faf15 100644
+--- a/testutil/network/network.go
++++ b/testutil/network/network.go
+@@ -584,13 +584,16 @@ func New(l Logger, baseDir string, cfg Config) (*Network, error) {
+ 	l.Log("starting test network...")
+ 	for idx, v := range network.Validators {
+ 		if err := startInProcess(cfg, v); err != nil {
++			network.Cleanup()
+ 			return nil, err
+ 		}
+ 		l.Log("started validator", idx)
+ 	}
+ 
+-	height, err := network.LatestHeight()
++	// Allow peers to connect and reach the first commit on slower test runners.
++	height, err := network.WaitForHeightWithTimeout(1, 30*time.Second)
+ 	if err != nil {
++		network.Cleanup()
+ 		return nil, err
+ 	}
+ 
