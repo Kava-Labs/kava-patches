@@ -4,6 +4,8 @@ these are the patches applied to the forks of various dependencies of the [Kava 
 
 they are given as git patches that may be applied to future upstream releases.
 
+For versioned series with pinned upstream commits and verifiable fork trees, see the [Kava v0.29 fork audit](releases/kava-v0.29/README.md).
+
 to create a patch, use `git format-patch`:
 ```sh
 # patch of just the current head commit:
@@ -13,7 +15,7 @@ git format-patch HEAD^
 git format-patch v1.2.x..release/v1.2.x-kava
 
 # patches for n commits before ref:
-git format-path -<n> my-git-ref
+git format-patch -<n> my-git-ref
 ```
 
 to apply a patch, checkout the desired base branch then:

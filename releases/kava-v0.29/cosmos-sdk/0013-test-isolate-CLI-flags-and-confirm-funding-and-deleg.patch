@@ -1,0 +1,101 @@
+From 1de9260f0006677a0dad7bf3fa1112ed9ee8cc94 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:49:35 -0700
+Subject: [PATCH 13/13] test: isolate CLI flags and confirm funding and
+ delegation commits
+
+---
+ tests/e2e/distribution/withdraw_all_suite.go | 27 +++++++++++++-------
+ x/evidence/client/cli/query_test.go          |  7 +++--
+ 2 files changed, 21 insertions(+), 13 deletions(-)
+
+diff --git a/tests/e2e/distribution/withdraw_all_suite.go b/tests/e2e/distribution/withdraw_all_suite.go
+index 25a431d54c1f329a400e2bc54685c445675ea57e..55db9453139eb96132329e85bdd7f4fa101ba50f 100644
+--- a/tests/e2e/distribution/withdraw_all_suite.go
++++ b/tests/e2e/distribution/withdraw_all_suite.go
+@@ -59,42 +59,51 @@ func (s *WithdrawAllTestSuite) TestNewWithdrawAllRewardsGenerateOnly() {
+ 	require.NoError(err)
+ 
+ 	newAddr := sdk.AccAddress(pubkey.Address())
+-	_, err = clitestutil.MsgSendExec(
++	// Each signer needs its previous transaction committed before signing again.
++	requireCommitted := func(out testutil.BufferWriter, err error) {
++		s.T().Helper()
++		require.NoError(err)
++		var response sdk.TxResponse
++		require.NoError(clientCtx.Codec.UnmarshalJSON(out.Bytes(), &response))
++		require.Zero(response.Code, response.RawLog)
++		committed, err := clitestutil.GetTxResponse(s.network, clientCtx, response.TxHash)
++		require.NoError(err)
++		require.Zero(committed.Code, committed.RawLog)
++	}
++	requireCommitted(clitestutil.MsgSendExec(
+ 		val.ClientCtx,
+ 		val.Address,
+ 		newAddr,
+ 		sdk.NewCoins(sdk.NewCoin(s.cfg.BondDenom, sdk.NewInt(2000))), fmt.Sprintf("--%s=true", flags.FlagSkipConfirmation),
+ 		fmt.Sprintf("--%s=%s", flags.FlagBroadcastMode, flags.BroadcastSync),
+ 		fmt.Sprintf("--%s=%s", flags.FlagFees, sdk.NewCoins(sdk.NewCoin(s.cfg.BondDenom, sdk.NewInt(10))).String()),
+-	)
+-	require.NoError(err)
+-	require.NoError(s.network.WaitForNextBlock())
++		fmt.Sprintf("--%s=json", flags.FlagOutput),
++	))
+ 
+ 	// delegate 500 tokens to validator1
+ 	args := []string{
+ 		val.ValAddress.String(),
+ 		sdk.NewCoin(s.cfg.BondDenom, sdk.NewInt(500)).String(),
+ 		fmt.Sprintf("--%s=%s", flags.FlagFrom, newAddr.String()),
++		fmt.Sprintf("--%s=json", flags.FlagOutput),
+ 		fmt.Sprintf("--%s=true", flags.FlagSkipConfirmation),
+ 		fmt.Sprintf("--%s=%s", flags.FlagBroadcastMode, flags.BroadcastSync),
+ 		fmt.Sprintf("--%s=%s", flags.FlagFees, sdk.NewCoins(sdk.NewCoin(s.cfg.BondDenom, sdk.NewInt(10))).String()),
+ 	}
+ 	cmd := stakingcli.NewDelegateCmd()
+-	_, err = clitestutil.ExecTestCLICmd(clientCtx, cmd, args)
+-	require.NoError(err)
+-	require.NoError(s.network.WaitForNextBlock())
++	requireCommitted(clitestutil.ExecTestCLICmd(clientCtx, cmd, args))
+ 
+ 	// delegate 500 tokens to validator2
+ 	args = []string{
+ 		val1.ValAddress.String(),
+ 		sdk.NewCoin(s.cfg.BondDenom, sdk.NewInt(500)).String(),
+ 		fmt.Sprintf("--%s=%s", flags.FlagFrom, newAddr.String()),
++		fmt.Sprintf("--%s=json", flags.FlagOutput),
+ 		fmt.Sprintf("--%s=true", flags.FlagSkipConfirmation),
+ 		fmt.Sprintf("--%s=%s", flags.FlagBroadcastMode, flags.BroadcastSync),
+ 		fmt.Sprintf("--%s=%s", flags.FlagFees, sdk.NewCoins(sdk.NewCoin(s.cfg.BondDenom, sdk.NewInt(10))).String()),
+ 	}
+-	_, err = clitestutil.ExecTestCLICmd(clientCtx, cmd, args)
+-	require.NoError(err)
++	requireCommitted(clitestutil.ExecTestCLICmd(clientCtx, cmd, args))
+ 
+ 	var out testutil.BufferWriter
+ 	err = s.network.RetryForBlocks(func() error {
+diff --git a/x/evidence/client/cli/query_test.go b/x/evidence/client/cli/query_test.go
+index db9d9b4cc9ff99db38899dd0dcc311f73ab22b67..e675278d1c500cb3f87f34437d7edcfd71178743 100644
+--- a/x/evidence/client/cli/query_test.go
++++ b/x/evidence/client/cli/query_test.go
+@@ -24,10 +24,6 @@ import (
+ )
+ 
+ func TestGetQueryCmd(t *testing.T) {
+-	cmd := cli.GetQueryCmd()
+-	cmd.SetOut(io.Discard)
+-	require.NotNil(t, cmd)
+-
+ 	encCfg := testutilmod.MakeTestEncodingConfig(evidence.AppModuleBasic{})
+ 	kr := keyring.NewInMemory(encCfg.Codec)
+ 	baseCtx := client.Context{}.
+@@ -93,6 +89,9 @@ func TestGetQueryCmd(t *testing.T) {
+ 		tc := tc
+ 
+ 		t.Run(name, func(t *testing.T) {
++			cmd := cli.GetQueryCmd()
++			cmd.SetOut(io.Discard)
++			require.NotNil(t, cmd)
+ 			var outBuf bytes.Buffer
+ 
+ 			clientCtx := tc.ctxGen().WithOutput(&outBuf)

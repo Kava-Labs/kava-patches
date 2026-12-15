@@ -1,0 +1,68 @@
+{
+  "cometbft": {
+    "upstream": "https://github.com/cometbft/cometbft.git",
+    "upstream_tag": "v0.37.18",
+    "base": "019babe0f467a7bd665cd6da95d70dd8e372846c",
+    "fork": "https://github.com/Kava-Labs/cometbft.git",
+    "deployed": "v0.37.18-kava.1",
+    "release_branch": "kava-v0.37.18-release-2-x",
+    "release_tag": "v0.37.18-kava.2",
+    "release_commit": "d95da6918dd1076ec04ef4fedce552ec96e913c4",
+    "review_commit": "e1429949317e515e77e1530a94b59402323ffea8",
+    "tree": "50f38e5632678072d49ea2ecb8f31f06fd816e16",
+    "checkpoints": {
+      "1": "adcc1be082079e98f8a0e38ff3f176529c7be5dc",
+      "6": "514de5e74beccdea5c008bcba44cb7c00ecba719",
+      "10": "9261fcc0334582ff213551eddd86571bbd9b55f3",
+      "15": "6e3540a03cf1356678ece4e35fd33660dc42d34c"
+    }
+  },
+  "iavl": {
+    "upstream": "https://github.com/cosmos/iavl.git",
+    "upstream_tag": "v1.2.9",
+    "base": "b89e4b813760e872583f7b59e133188bdf99b4d8",
+    "fork": "https://github.com/Kava-Labs/iavl.git",
+    "deployed": "v1.2.0-kava.2",
+    "release_branch": "release/v1.2.9-kava-v0.29-x",
+    "release_tag": "v1.2.9-kava.1",
+    "release_commit": "82d97bd919bda868f1819a6f2aaf7fd623ac5ac1",
+    "review_commit": "a3611eb040042779abf8c27d11d88f66f161c9f1",
+    "tree": "0420022c3f9ea823303647ba0e5f880d56a8ec20",
+    "checkpoints": {
+      "7": "75ca73539faffd05a6d94bc26c9ca9d44141b5b4"
+    }
+  },
+  "cosmos-sdk": {
+    "upstream": "https://github.com/cosmos/cosmos-sdk.git",
+    "upstream_tag": "v0.47.17",
+    "base": "0c4872928a65b7f301b39ee85e794d4bc869f635",
+    "fork": "https://github.com/Kava-Labs/cosmos-sdk.git",
+    "deployed": "v0.47.15-iavl-v1-kava.1",
+    "release_branch": "kava-v0.47.17-iavl-v1-release-x",
+    "release_tag": "v0.47.17-iavl-v1-kava.1",
+    "release_commit": "c77d61f5a2070945c5e16a45c27915f642381e1e",
+    "review_commit": "6a421328436e44c49514f856b246056aaf671765",
+    "tree": "7df338cc45d929bb5d217797272f1ea4f2785c18",
+    "checkpoints": {
+      "15": "5ffea938c919606bd4b92c6130e2d0b9ed968cd6",
+      "17": "2c41df2bad41e03e650de5cc73f9bcfc166a4628",
+      "18": "852cba556f8306d2e7cb8c15d716f5464634b038"
+    }
+  },
+  "ethermint": {
+    "upstream": "https://github.com/evmos/ethermint.git",
+    "upstream_tag": "v0.21.0",
+    "base": "768e30798e054114f5f9d3795022761a2dee9221",
+    "fork": "https://github.com/Kava-Labs/ethermint.git",
+    "deployed": "v0.21.0-kava-v27.0",
+    "release_branch": "kava/release/v0.29.0",
+    "release_tag": "v0.21.0-kava-v29.0",
+    "release_commit": "70fac1aa55746713565800864544261d4a65d3ba",
+    "review_commit": "70fac1aa55746713565800864544261d4a65d3ba",
+    "tree": "b501deec26b9a714d8581d4ba43a93da05c49cfa",
+    "checkpoints": {
+      "17": "3e75fec09cc458ce38ad667e2fa123f83deff980",
+      "30": "d460954748b446922c8129469eee23a76acced9f"
+    }
+  }
+}

@@ -1,0 +1,84 @@
+From 50291d68ddd51a097b38213caf3522413614e450 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sat, 28 Nov 2026 15:27:02 -0700
+Subject: [PATCH 7/7] fix: compare the initial IAVL version without a narrowing
+ conversion
+
+---
+ mutable_tree.go      |  2 +-
+ mutable_tree_test.go | 15 ++++++++-------
+ 2 files changed, 9 insertions(+), 8 deletions(-)
+
+diff --git a/mutable_tree.go b/mutable_tree.go
+index e324419cd3fd60b1938a631661cbf3011c4755b4..7613d4961a476cfb85f4b9eaa73f5bea38b4e45a 100644
+--- a/mutable_tree.go
++++ b/mutable_tree.go
+@@ -781,7 +781,7 @@ func (tree *MutableTree) SaveVersion() ([]byte, int64, error) {
+ 		// The root node on a new tree is always at version 1 to maintain app
+ 		// hash backwards compatibility:
+ 		// InitialVersion != nodekey.Version
+-		if tree.ndb.opts.InitialVersion > 1 && version == int64(tree.ndb.opts.InitialVersion) {
++		if version > 1 && uint64(version) == tree.ndb.opts.InitialVersion {
+ 			// SaveRoot is meant for saving a tree when there are no updates, which
+ 			// simply creates a reference node to the root node. We reuse this to
+ 			// create a reference node at InitialVersion with value of the root
+diff --git a/mutable_tree_test.go b/mutable_tree_test.go
+index 039fb874f4a113e00d5efef1d6e10ab70b147b57..311d22c73fcff8b38458b71423f0c4fbad4f58e2 100644
+--- a/mutable_tree_test.go
++++ b/mutable_tree_test.go
+@@ -1478,7 +1478,7 @@ func TestReferenceRootPruning(t *testing.T) {
+ func TestMutableTree_InitialVersion_FirstVersion(t *testing.T) {
+ 	db := dbm.NewMemDB()
+ 
+-	initialVersion := int64(1000)
++	const initialVersion int64 = 1000
+ 	tree := NewMutableTree(db, 0, false, NewNopLogger(), InitialVersionOption(uint64(initialVersion)))
+ 
+ 	_, err := tree.Set([]byte("hello"), []byte("world"))
+@@ -1624,7 +1624,7 @@ func TestMutableTree_InitialVersion_Empty(t *testing.T) {
+ 
+ 	db := dbm.NewMemDB()
+ 
+-	initialVersion := int64(1000)
++	const initialVersion int64 = 1000
+ 	tree := NewMutableTree(db, 0, false, NewNopLogger(), InitialVersionOption(uint64(initialVersion)))
+ 
+ 	require.NotPanics(t, func() {
+@@ -1667,7 +1667,7 @@ func TestMutableTree_InitialVersion_Prune(t *testing.T) {
+ 
+ 	db := dbm.NewMemDB()
+ 
+-	initialVersion := int64(1000)
++	const initialVersion int64 = 1000
+ 	tree := NewMutableTree(db, 0, false, NewNopLogger(), InitialVersionOption(uint64(initialVersion)))
+ 
+ 	key := []byte("hello")
+@@ -1721,15 +1721,16 @@ func TestMutableTree_InitialVersion_Prune(t *testing.T) {
+ }
+ 
+ func TestMutableTree_InitialVersion_NodeDB_Version(t *testing.T) {
+-	testInitialVersions := []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
++	testInitialVersions := []uint8{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+ 
+ 	var expTreeHash []byte
+ 
+-	for _, initialVersion := range testInitialVersions {
++	for _, firstVersion := range testInitialVersions {
++		initialVersion := int64(firstVersion)
+ 		t.Run(fmt.Sprintf("InitialVersion(%d)", initialVersion), func(t *testing.T) {
+ 			db := dbm.NewMemDB()
+ 
+-			tree := NewMutableTree(db, 0, false, NewNopLogger(), InitialVersionOption(uint64(initialVersion)))
++			tree := NewMutableTree(db, 0, false, NewNopLogger(), InitialVersionOption(uint64(firstVersion)))
+ 
+ 			_, err := tree.Set([]byte("hello"), []byte("world"))
+ 			require.NoError(t, err)
+@@ -1810,7 +1811,7 @@ func TestMutableTree_InitialVersion_LoadVersionForOverwriting(t *testing.T) {
+ 
+ 	db := dbm.NewMemDB()
+ 
+-	initialVersion := int64(1000)
++	const initialVersion int64 = 1000
+ 	tree := NewMutableTree(db, 0, false, NewNopLogger(), InitialVersionOption(uint64(initialVersion)))
+ 
+ 	key := []byte("hello")

@@ -1,0 +1,24 @@
+From 3343f4c7eeead00ee9495bed3ffa993c63344769 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:21:57 -0700
+Subject: [PATCH 6/6] ci: remove settings for two unconfigured retired linters
+
+---
+ .golangci.yml | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/.golangci.yml b/.golangci.yml
+index 98319b7f7408458cf274bf6fe3515e5257b51c91..a9831f6cf8f26e3ba0bc4e322d273edbaca22671 100644
+--- a/.golangci.yml
++++ b/.golangci.yml
+@@ -37,10 +37,6 @@ issues:
+ linters-settings:
+   dogsled:
+     max-blank-identifiers: 3
+-  golint:
+-    min-confidence: 0
+-  maligned:
+-    suggest-new: true
+   misspell:
+     locale: US
+     ignore-words:

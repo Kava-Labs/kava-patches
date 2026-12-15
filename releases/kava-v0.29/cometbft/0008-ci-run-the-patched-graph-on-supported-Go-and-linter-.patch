@@ -1,0 +1,609 @@
+From af5da090cb171f618d6059c75100e50adc02b393 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:38:31 -0700
+Subject: [PATCH 8/8] ci: run the patched graph on supported Go and linter
+ versions
+
+---
+ .github/workflows/build.yml                   |   6 +-
+ .github/workflows/check-generated.yml         |   4 +-
+ .github/workflows/e2e-long-37x.yml            |   2 +-
+ .github/workflows/e2e-manual-multiversion.yml |   2 +-
+ .github/workflows/e2e-manual.yml              |   2 +-
+ .github/workflows/e2e.yml                     |   2 +-
+ .github/workflows/fuzz-nightly.yml            |   2 +-
+ .github/workflows/govulncheck.yml             |   2 +-
+ .github/workflows/lint.yml                    |   6 +-
+ .github/workflows/pre-release.yml             |   2 +-
+ .github/workflows/release-version.yml         |   2 +-
+ .github/workflows/release.yml                 |   2 +-
+ .github/workflows/tests.yml                   |   2 +-
+ .golangci.yml                                 | 275 +++++++++---------
+ DOCKER/Dockerfile                             |   2 +-
+ Makefile                                      |   2 +-
+ rpc/jsonrpc/server/ws_handler_test.go         |   2 +-
+ scripts/proto-gen.sh                          |   2 +-
+ test/docker/Dockerfile                        |   2 +-
+ test/e2e/pkg/testnet.go                       |   2 +-
+ 20 files changed, 166 insertions(+), 157 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index b0b1d6f3aa1d97910c2086a7b0f4d0a01137cddf..be554041426fc3a020aae88911ea7bd96c096b9e 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -21,7 +21,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: "1.27.4"
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+@@ -43,7 +43,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: "1.27.4"
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+@@ -65,7 +65,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: "1.27.4"
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+diff --git a/.github/workflows/check-generated.yml b/.github/workflows/check-generated.yml
+index 7275ff0645bf45dcd321f9d39690932ffce06d7f..ec378708a39e1459bb5d56c916c7609816c28443 100644
+--- a/.github/workflows/check-generated.yml
++++ b/.github/workflows/check-generated.yml
+@@ -18,7 +18,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: "1.27.4"
+ 
+       - uses: actions/checkout@v6
+ 
+@@ -43,7 +43,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: "1.27.4"
+ 
+       - uses: actions/checkout@v6
+         with:
+diff --git a/.github/workflows/e2e-long-37x.yml b/.github/workflows/e2e-long-37x.yml
+index cdb5a1e213c6eee5f3e5b922cd15f4acf789cf3d..60a7bc7aa8b43738f31a0ac3619b1297cd3e0cc4 100644
+--- a/.github/workflows/e2e-long-37x.yml
++++ b/.github/workflows/e2e-long-37x.yml
+@@ -17,7 +17,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       - uses: actions/checkout@v6
+         with:
+diff --git a/.github/workflows/e2e-manual-multiversion.yml b/.github/workflows/e2e-manual-multiversion.yml
+index 97d774f7b52900183c5c4c02945a798b8abfaea5..d3af5a881eb9a527c7f3f50f6409cdc1ed9df88b 100644
+--- a/.github/workflows/e2e-manual-multiversion.yml
++++ b/.github/workflows/e2e-manual-multiversion.yml
+@@ -17,7 +17,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       - uses: actions/checkout@v6
+ 
+diff --git a/.github/workflows/e2e-manual.yml b/.github/workflows/e2e-manual.yml
+index b18c8afecf8fc929ccad28f16d6e52590402451a..ce18c7f40887aedea0034a8aec54f3ed21d9e4f1 100644
+--- a/.github/workflows/e2e-manual.yml
++++ b/.github/workflows/e2e-manual.yml
+@@ -17,7 +17,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       - uses: actions/checkout@v6
+ 
+diff --git a/.github/workflows/e2e.yml b/.github/workflows/e2e.yml
+index 63ccece8491f3fcec22c9cc8ab8d8c52af8a9b6d..d45fefb8dbe1c918e2899c2288cf4c7900fcddf5 100644
+--- a/.github/workflows/e2e.yml
++++ b/.github/workflows/e2e.yml
+@@ -15,7 +15,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+diff --git a/.github/workflows/fuzz-nightly.yml b/.github/workflows/fuzz-nightly.yml
+index e51de8b66d6d0576d554eda0fdc1371174a31a1a..01ed01bb85a597aba8a6ef3ac3c753d84f03255e 100644
+--- a/.github/workflows/fuzz-nightly.yml
++++ b/.github/workflows/fuzz-nightly.yml
+@@ -15,7 +15,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       - uses: actions/checkout@v6
+ 
+diff --git a/.github/workflows/govulncheck.yml b/.github/workflows/govulncheck.yml
+index 478aa4547300cf69ad65dab605fb42ccdfe0573e..c551fab9712091be52cde29b577692ca8090cb25 100644
+--- a/.github/workflows/govulncheck.yml
++++ b/.github/workflows/govulncheck.yml
+@@ -16,7 +16,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.22"
++          go-version: "1.27.4"
+           check-latest: true
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+diff --git a/.github/workflows/lint.yml b/.github/workflows/lint.yml
+index 3c3ae5be595eb2d4bd58f3b2f1cd4d72b39c1fdb..4d748e77c83896a82f9f276e82efeb3eca149311 100644
+--- a/.github/workflows/lint.yml
++++ b/.github/workflows/lint.yml
+@@ -23,7 +23,7 @@ jobs:
+       - uses: actions/checkout@v6
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+       - uses: technote-space/get-diff-action@v6
+         with:
+           PATTERNS: |
+@@ -32,9 +32,9 @@ jobs:
+             go.sum
+             .github/**
+             Makefile
+-      - uses: golangci/golangci-lint-action@v6
++      - uses: golangci/golangci-lint-action@v9
+         with:
+-          version: v1.64.8
++          version: v2.15.0
+           args: --timeout 10m
+           github-token: ${{ secrets.github_token }}
+         if: env.GIT_DIFF
+diff --git a/.github/workflows/pre-release.yml b/.github/workflows/pre-release.yml
+index f01cc52f6640acf4a132243b1027227c4bb4f1f9..522db8b6e91ebeae67394346d80af05a85475363 100644
+--- a/.github/workflows/pre-release.yml
++++ b/.github/workflows/pre-release.yml
+@@ -18,7 +18,7 @@ jobs:
+ 
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       # Similar check to ./release-version.yml, but enforces this when pushing
+       # tags. The ./release-version.yml check can be bypassed and is mainly
+diff --git a/.github/workflows/release-version.yml b/.github/workflows/release-version.yml
+index b24b701ec2c0b0809fa9b5353bbbd0a94e493c55..bacc0888ed9ddbed718397708989b75c960c68bf 100644
+--- a/.github/workflows/release-version.yml
++++ b/.github/workflows/release-version.yml
+@@ -15,7 +15,7 @@ jobs:
+ 
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       - name: Check version
+         run: |
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 57b837ad7e539706007fdb1f924adbc56da3cfcb..058aee5cb3a0ba03384619a27d31a5a1b2eac36f 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -16,7 +16,7 @@ jobs:
+ 
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.22'
++          go-version: '1.27.4'
+ 
+       # Similar check to ./release-version.yml, but enforces this when pushing
+       # tags. The ./release-version.yml check can be bypassed and is mainly
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+index 807e7924c7c49f71d0fcd442290dede087108c84..088174ea4a2e7008d404ede747b90b1427f496bd 100644
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@ -13,7 +13,7 @@ jobs:
+     strategy:
+       fail-fast: false
+       matrix:
+-        go: ["1.22", "1.27.4"]
++        go: ["1.26.11", "1.27.4"]
+         part: ["00", "01", "02", "03", "04", "05"]
+     steps:
+       - uses: actions/setup-go@v5
+diff --git a/.golangci.yml b/.golangci.yml
+index a9831f6cf8f26e3ba0bc4e322d273edbaca22671..f43cca7b5d0c1d23bf11de9e8ed7b7bf0ee6fd6b 100644
+--- a/.golangci.yml
++++ b/.golangci.yml
+@@ -1,5 +1,6 @@
++version: "2"
+ linters:
+-  disable-all: true
++  default: none
+   enable:
+     - asciicheck
+     - bodyclose
+@@ -7,145 +8,153 @@ linters:
+     - dogsled
+     - dupl
+     - errcheck
+-    # - copyloopvar
+-    # - goconst
+-    - gofmt
+-    - goimports
+-    # - revive
+-    # - gosec
+-    - gosimple
+     - govet
+     - ineffassign
+     - misspell
+-    # - nakedret
+     - nolintlint
+     - prealloc
+     - staticcheck
+-    # - structcheck // to be fixed by golangci-lint
+-    - stylecheck
+-    - typecheck
+     - unconvert
+     - unused
+-
++  settings:
++    depguard:
++      rules:
++        main:
++          files:
++            - $all
++            - '!$test'
++          allow:
++            - $gostd
++            - github.com/BurntSushi/toml
++            - github.com/ChainSafe/go-schnorrkel
++            - github.com/Masterminds/semver/v3
++            - github.com/ProtonMail/go-crypto/openpgp/armor$
++            - github.com/btcsuite/btcd/btcec/v2
++            - github.com/cometbft
++            - github.com/cosmos
++            - github.com/creachadair/taskgroup
++            - github.com/decred/dcrd/dcrec/secp256k1/v4
++            - github.com/go-git/go-git/v5
++            - github.com/go-kit
++            - github.com/go-logfmt/logfmt
++            - github.com/gofrs/uuid
++            - github.com/google
++            - github.com/gorilla/websocket
++            - github.com/gtank/merlin
++            - github.com/hashicorp/golang-lru/v2
++            - github.com/informalsystems/tm-load-test/pkg/loadtest
++            - github.com/lib/pq
++            - github.com/libp2p/go-buffer-pool
++            - github.com/minio/highwayhash
++            - github.com/oasisprotocol/curve25519-voi
++            - github.com/pkg/errors
++            - github.com/prometheus
++            - github.com/rcrowley/go-metrics
++            - github.com/rs/cors
++            - github.com/snikch/goodman
++            - github.com/spf13
++            - github.com/stretchr/testify/require
++            - github.com/syndtr/goleveldb
++        test:
++          files:
++            - $test
++          allow:
++            - $gostd
++            - github.com/adlio/schema
++            - github.com/btcsuite/btcd
++            - github.com/cometbft
++            - github.com/cosmos
++            - github.com/decred/dcrd/dcrec/secp256k1/v4
++            - github.com/fortytw2/leaktest
++            - github.com/go-kit
++            - github.com/google/uuid
++            - github.com/gorilla/websocket
++            - github.com/gtank/merlin
++            - github.com/lib/pq
++            - github.com/oasisprotocol/curve25519-voi/primitives/merlin
++            - github.com/ory/dockertest
++            - github.com/pkg/errors
++            - github.com/prometheus/client_golang/prometheus/promhttp
++            - github.com/spf13
++            - github.com/stretchr/testify
++    dogsled:
++      max-blank-identifiers: 3
++    gosec:
++      excludes:
++        - G115
++    misspell:
++      locale: US
++      ignore-rules:
++        - Cancelled
++    revive:
++      enable-all-rules: true
++      rules:
++        - name: comment-spacings
++          disabled: true
++        - name: max-public-structs
++          disabled: true
++        - name: cognitive-complexity
++          disabled: true
++        - name: argument-limit
++          disabled: true
++        - name: cyclomatic
++          disabled: true
++        - name: deep-exit
++          disabled: true
++        - name: file-header
++          disabled: true
++        - name: function-length
++          disabled: true
++        - name: function-result-limit
++          disabled: true
++        - name: line-length-limit
++          disabled: true
++        - name: flag-parameter
++          disabled: true
++        - name: add-constant
++          disabled: true
++        - name: empty-lines
++          disabled: true
++        - name: import-shadowing
++          disabled: true
++        - name: modifies-value-receiver
++          disabled: true
++        - name: confusing-naming
++          disabled: true
++        - name: defer
++          disabled: true
++        - name: unchecked-type-assertion
++          disabled: true
++        - name: unhandled-error
++          arguments:
++            - fmt.Printf
++            - fmt.Print
++            - fmt.Println
++          disabled: true
++  exclusions:
++    generated: lax
++    presets:
++      - comments
++      - common-false-positives
++      - legacy
++      - std-error-handling
++    rules:
++      - linters:
++          - gosec
++        path: _test\.go
++    paths:
++      - third_party$
++      - builtin$
++      - examples$
+ issues:
+-  exclude-rules:
+-    - path: _test\.go
+-      linters:
+-        - gosec
+   max-same-issues: 50
+-
+-linters-settings:
+-  dogsled:
+-    max-blank-identifiers: 3
+-  misspell:
+-    locale: US
+-    ignore-words:
+-      - Cancelled
+-  depguard:
+-    rules:
+-      main:
+-        files:
+-          - $all
+-          - "!$test"
+-        allow:
+-          - $gostd
+-          - github.com/BurntSushi/toml
+-          - github.com/ChainSafe/go-schnorrkel
+-          - github.com/Masterminds/semver/v3
+-          - github.com/btcsuite/btcd/btcec/v2
+-          - github.com/cometbft
+-          - github.com/cosmos
+-          - github.com/creachadair/taskgroup
+-          - github.com/decred/dcrd/dcrec/secp256k1/v4
+-          - github.com/go-git/go-git/v5
+-          - github.com/go-kit
+-          - github.com/go-logfmt/logfmt
+-          - github.com/gofrs/uuid
+-          - github.com/google
+-          - github.com/gorilla/websocket
+-          - github.com/gtank/merlin
+-          - github.com/hashicorp/golang-lru/v2
+-          - github.com/informalsystems/tm-load-test/pkg/loadtest
+-          - github.com/lib/pq
+-          - github.com/libp2p/go-buffer-pool
+-          - github.com/minio/highwayhash
+-          - github.com/oasisprotocol/curve25519-voi
+-          - github.com/pkg/errors
+-          - github.com/prometheus
+-          - github.com/rcrowley/go-metrics
+-          - github.com/rs/cors
+-          - github.com/snikch/goodman
+-          - github.com/spf13
+-          - github.com/stretchr/testify/require
+-          - github.com/syndtr/goleveldb
+-      test:
+-        files:
+-          - "$test"
+-        allow:
+-          - $gostd
+-          - github.com/adlio/schema
+-          - github.com/btcsuite/btcd
+-          - github.com/cometbft
+-          - github.com/cosmos
+-          - github.com/decred/dcrd/dcrec/secp256k1/v4
+-          - github.com/fortytw2/leaktest
+-          - github.com/go-kit
+-          - github.com/google/uuid
+-          - github.com/gorilla/websocket
+-          - github.com/gtank/merlin
+-          - github.com/lib/pq
+-          - github.com/oasisprotocol/curve25519-voi/primitives/merlin
+-          - github.com/ory/dockertest
+-          - github.com/pkg/errors
+-          - github.com/prometheus/client_golang/prometheus/promhttp
+-          - github.com/spf13
+-          - github.com/stretchr/testify
+-
+-  revive:
+-    enable-all-rules: true
+-    rules:
+-      - name: comment-spacings # temporarily disabled
+-        disabled: true
+-      - name: max-public-structs
+-        disabled: true
+-      - name: cognitive-complexity
+-        disabled: true
+-      - name: argument-limit
+-        disabled: true
+-      - name: cyclomatic
+-        disabled: true
+-      - name: deep-exit
+-        disabled: true
+-      - name: file-header
+-        disabled: true
+-      - name: function-length
+-        disabled: true
+-      - name: function-result-limit
+-        disabled: true
+-      - name: line-length-limit
+-        disabled: true
+-      - name: flag-parameter
+-        disabled: true
+-      - name: add-constant
+-        disabled: true
+-      - name: empty-lines
+-        disabled: true
+-      - name: import-shadowing
+-        disabled: true
+-      - name: modifies-value-receiver
+-        disabled: true
+-      - name: confusing-naming
+-        disabled: true
+-      - name: defer
+-        disabled: true
+-      - name: unchecked-type-assertion
+-        disabled: true
+-      - name: unhandled-error
+-        disabled: true
+-        arguments:
+-          - "fmt.Printf"
+-          - "fmt.Print"
+-          - "fmt.Println"
+-  gosec:
+-    excludes:
+-      - G115
++formatters:
++  enable:
++    - gofmt
++    - goimports
++  exclusions:
++    generated: lax
++    paths:
++      - third_party$
++      - builtin$
++      - examples$
+diff --git a/DOCKER/Dockerfile b/DOCKER/Dockerfile
+index 55931c348d0693f3dac83703798f824dacea6a72..7aa0c02c3eafd72d2fa523558928b6cb0ccff531 100644
+--- a/DOCKER/Dockerfile
++++ b/DOCKER/Dockerfile
+@@ -1,6 +1,6 @@
+ # Use a build arg to ensure that both stages use the same,
+ # hopefully current, go version.
+-ARG GOLANG_BASE_IMAGE=golang:1.22-alpine
++ARG GOLANG_BASE_IMAGE=golang:1.27.4-alpine
+ 
+ # stage 1 Generate CometBFT Binary
+ FROM --platform=$BUILDPLATFORM $GOLANG_BASE_IMAGE as builder
+diff --git a/Makefile b/Makefile
+index b341352d81dec6b7ea795d519a7dc7d4181d9b4c..d0fbf0cdde9983c8be952b1bb5ece74e6348d64c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -272,7 +272,7 @@ format:
+ 
+ lint:
+ 	@echo "--> Running linter"
+-	@go run github.com/golangci/golangci-lint/cmd/golangci-lint@latest run
++	@go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
+ .PHONY: lint
+ 
+ vulncheck:
+diff --git a/rpc/jsonrpc/server/ws_handler_test.go b/rpc/jsonrpc/server/ws_handler_test.go
+index da370088ca625fdffa3f376a370181320b74bb00..302770196c49eb43d6d42d67bec15a1e355aee20 100644
+--- a/rpc/jsonrpc/server/ws_handler_test.go
++++ b/rpc/jsonrpc/server/ws_handler_test.go
+@@ -22,7 +22,7 @@ func TestWebsocketManagerHandler(t *testing.T) {
+ 	require.NoError(t, err)
+ 
+ 	if got, want := dialResp.StatusCode, http.StatusSwitchingProtocols; got != want {
+-		t.Errorf("dialResp.StatusCode = %q, want %q", got, want)
++		t.Errorf("dialResp.StatusCode = %d, want %d", got, want)
+ 	}
+ 
+ 	// check basic functionality works
+diff --git a/scripts/proto-gen.sh b/scripts/proto-gen.sh
+index 4128115b0f4bed9aedb9eaeee0c63e9abd099255..6fdea4cad22e7ab54b7f4168a93fe24eef8e655c 100755
+--- a/scripts/proto-gen.sh
++++ b/scripts/proto-gen.sh
+@@ -10,7 +10,7 @@ cd "$(git rev-parse --show-toplevel)"
+ 
+ # Run inside Docker to install the correct versions of the required tools
+ # without polluting the local system.
+-docker run --rm -i -v "$PWD":/w --workdir=/w golang:1.21-alpine sh <<"EOF"
++docker run --rm -i -v "$PWD":/w --workdir=/w golang:1.27.4-alpine sh <<"EOF"
+ apk add git make
+ 
+ go install github.com/bufbuild/buf/cmd/buf
+diff --git a/test/docker/Dockerfile b/test/docker/Dockerfile
+index 1d3a685b2c2b05c990bdc590c5a35302ecb9189b..3ac3f9f675ae99e57a4e8abafffd356c55481f71 100644
+--- a/test/docker/Dockerfile
++++ b/test/docker/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.22
++FROM golang:1.27.4
+ 
+ # Grab deps (jq, hexdump, xxd, killall)
+ RUN apt-get update && \
+diff --git a/test/e2e/pkg/testnet.go b/test/e2e/pkg/testnet.go
+index ecc9a5c16629912d02c57f8ec88f10495a3d61f8..35d9bbda5ffbefd1a447b7cbfd5bd3ded8f9b6d5 100644
+--- a/test/e2e/pkg/testnet.go
++++ b/test/e2e/pkg/testnet.go
+@@ -299,7 +299,7 @@ func LoadTestnet(manifest Manifest, fname string, ifd InfrastructureData) (*Test
+ 	for heightStr, validators := range manifest.ValidatorUpdates {
+ 		height, err := strconv.Atoi(heightStr)
+ 		if err != nil {
+-			return nil, fmt.Errorf("invalid validator update height %q: %w", height, err)
++			return nil, fmt.Errorf("invalid validator update height %q: %w", heightStr, err)
+ 		}
+ 		valUpdate := map[*Node]int64{}
+ 		for name, power := range validators {

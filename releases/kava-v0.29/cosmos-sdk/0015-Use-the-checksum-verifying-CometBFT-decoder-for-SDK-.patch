@@ -1,0 +1,204 @@
+From 01e12e9454b31e10cb98e383bd157a6e78ee9c65 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 14:24:18 -0700
+Subject: [PATCH] Use the checksum-verifying CometBFT decoder for SDK key
+ imports
+
+---
+ crypto/armor.go                | 30 +++---------------------------
+ crypto/keyring/keyring_test.go | 16 ++++++++++++++++
+ go.mod                         |  4 ++--
+ go.sum                         |  4 ++--
+ simapp/go.mod                  |  2 +-
+ simapp/go.sum                  |  4 ++--
+ tests/go.mod                   |  2 +-
+ tests/go.sum                   |  4 ++--
+ 8 files changed, 29 insertions(+), 37 deletions(-)
+
+diff --git a/crypto/armor.go b/crypto/armor.go
+index de0fbe7dbeeed0be3724f22c6cae720865a51f21..08f48415ad5c927817bea16c35cbc1eb31bc6011 100644
+--- a/crypto/armor.go
++++ b/crypto/armor.go
+@@ -1,13 +1,11 @@
+ package crypto
+ 
+ import (
+-	"bytes"
+ 	"encoding/hex"
+ 	"fmt"
+-	"io"
+ 
+-	"github.com/ProtonMail/go-crypto/openpgp/armor"
+ 	"github.com/cometbft/cometbft/crypto"
++	"github.com/cometbft/cometbft/crypto/armor"
+ 
+ 	"github.com/cosmos/cosmos-sdk/codec/legacy"
+ 	"github.com/cosmos/cosmos-sdk/crypto/keys/bcrypt"
+@@ -213,31 +211,9 @@ func decryptPrivKey(saltBytes []byte, encBytes []byte, passphrase string) (privK
+ // encode/decode with armor
+ 
+ func EncodeArmor(blockType string, headers map[string]string, data []byte) string {
+-	buf := new(bytes.Buffer)
+-	w, err := armor.Encode(buf, blockType, headers)
+-	if err != nil {
+-		panic(fmt.Errorf("could not encode ascii armor: %s", err))
+-	}
+-	_, err = w.Write(data)
+-	if err != nil {
+-		panic(fmt.Errorf("could not encode ascii armor: %s", err))
+-	}
+-	err = w.Close()
+-	if err != nil {
+-		panic(fmt.Errorf("could not encode ascii armor: %s", err))
+-	}
+-	return buf.String()
++	return armor.EncodeArmor(blockType, headers, data)
+ }
+ 
+ func DecodeArmor(armorStr string) (blockType string, headers map[string]string, data []byte, err error) {
+-	buf := bytes.NewBufferString(armorStr)
+-	block, err := armor.Decode(buf)
+-	if err != nil {
+-		return "", nil, nil, err
+-	}
+-	data, err = io.ReadAll(block.Body)
+-	if err != nil {
+-		return "", nil, nil, err
+-	}
+-	return block.Type, block.Header, data, nil
++	return armor.DecodeArmor(armorStr)
+ }
+diff --git a/crypto/keyring/keyring_test.go b/crypto/keyring/keyring_test.go
+index 0d816915b9a1f760713468a23b7f5a33be8b2557..4bed268b2eaa28e9e5a67f40ff93b8b223054fe3 100644
+--- a/crypto/keyring/keyring_test.go
++++ b/crypto/keyring/keyring_test.go
+@@ -24,6 +24,7 @@ import (
+ 	"github.com/cosmos/cosmos-sdk/crypto/types"
+ 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
+ 	sdk "github.com/cosmos/cosmos-sdk/types"
++	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+ )
+ 
+ const (
+@@ -329,6 +330,21 @@ func TestExportImportPubKeyKeyRing(t *testing.T) {
+ 	err = kb.Delete("john")
+ 	require.NoError(t, err)
+ 
++	// Importing a backup with a damaged checksum must leave the keyring empty.
++	body, trailer, ok := strings.Cut(armor, "\n=")
++	require.True(t, ok)
++	checksum, footer, ok := strings.Cut(trailer, "\n")
++	require.True(t, ok)
++	require.Len(t, checksum, 4)
++	replacement := "A"
++	if checksum[0] == 'A' {
++		replacement = "B"
++	}
++	err = kb.ImportPubKey("damaged", body+"\n="+replacement+checksum[1:]+"\n"+footer)
++	require.ErrorContains(t, err, "armor invalid")
++	_, err = kb.Key("damaged")
++	require.ErrorIs(t, err, sdkerrors.ErrKeyNotFound)
++
+ 	// Import it under a different name
+ 	err = kb.ImportPubKey("john-pubkey-only", armor)
+ 	require.NoError(t, err)
+diff --git a/go.mod b/go.mod
+index 04a87d47a117adfb4538f726e1827bc23b8957ed..429f211ebc18b96b61bc04c566fe0a9b6b394271 100644
+--- a/go.mod
++++ b/go.mod
+@@ -11,7 +11,6 @@ require (
+ 	cosmossdk.io/math v1.4.0
+ 	cosmossdk.io/tools/rosetta v0.2.1
+ 	github.com/99designs/keyring v1.2.1
+-	github.com/ProtonMail/go-crypto v1.5.2
+ 	github.com/armon/go-metrics v0.4.1
+ 	github.com/bgentry/speakeasy v0.1.1-0.20220910012023-760eaf8b6816
+ 	github.com/btcsuite/btcd/btcec/v2 v2.3.2
+@@ -86,6 +85,7 @@ require (
+ 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp v1.33.0 // indirect
+ 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.55.0 // indirect
+ 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.55.0 // indirect
++	github.com/ProtonMail/go-crypto v1.5.2 // indirect
+ 	github.com/aws/aws-sdk-go-v2 v1.41.5 // indirect
+ 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.8 // indirect
+ 	github.com/aws/aws-sdk-go-v2/config v1.32.12 // indirect
+@@ -226,7 +226,7 @@ replace (
+ 	// use cosmos fork of keyring
+ 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
+ 	// Use cometbft fork of tendermint
+-	github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730
++	github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3
+ 	github.com/cosmos/iavl => github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5
+ 	// dgrijalva/jwt-go is deprecated and doesn't receive security updates.
+ 	// TODO: remove it: https://github.com/cosmos/cosmos-sdk/issues/13134
+diff --git a/go.sum b/go.sum
+index cdcc09b21f3a26f4ec932e2cfa0c14bab7ef3bc4..47b61f1971afbf79c525c249e9a9c564b08910b5 100644
+--- a/go.sum
++++ b/go.sum
+@@ -533,8 +533,8 @@ github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHm
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730 h1:tYldPzFWiVyODMPJsKK5SBXtazh6hkiy5K/ASQF6w0I=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730/go.mod h1:P/2rs8aIkq/RQxhs9jyGPS9B9K7Gr8codRbP6fvzVnA=
++github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3 h1:5n94QObvLWlaqwYYyatpxpo7EY16vgaOalOO7rYIkb0=
++github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3/go.mod h1:P/2rs8aIkq/RQxhs9jyGPS9B9K7Gr8codRbP6fvzVnA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+diff --git a/simapp/go.mod b/simapp/go.mod
+index 08f8a96830696799a63a372dc6371599765856ba..9e97025070952ff3f1fa97fb1974732777fa9318 100644
+--- a/simapp/go.mod
++++ b/simapp/go.mod
+@@ -231,7 +231,7 @@ replace (
+ 	github.com/syndtr/goleveldb => github.com/informalsystems/goleveldb v0.0.0-20240822155617-8112573615f8
+ )
+ 
+-replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730
++replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3
+ 
+ replace github.com/dgrijalva/jwt-go => github.com/golang-jwt/jwt/v4 v4.4.2
+ 
+diff --git a/simapp/go.sum b/simapp/go.sum
+index cfbaf89442f39e08aab3091aebf107c5ee84226b..0aecac989bc208b14e2860551fd9ba4c3a79ffeb 100644
+--- a/simapp/go.sum
++++ b/simapp/go.sum
+@@ -531,8 +531,8 @@ github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHm
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730 h1:tYldPzFWiVyODMPJsKK5SBXtazh6hkiy5K/ASQF6w0I=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730/go.mod h1:P/2rs8aIkq/RQxhs9jyGPS9B9K7Gr8codRbP6fvzVnA=
++github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3 h1:5n94QObvLWlaqwYYyatpxpo7EY16vgaOalOO7rYIkb0=
++github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3/go.mod h1:P/2rs8aIkq/RQxhs9jyGPS9B9K7Gr8codRbP6fvzVnA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
+diff --git a/tests/go.mod b/tests/go.mod
+index f0cd61702e1ae35439379cf5907e0c8195c04168..4152f9119cb4af6de0f98f05b06c6baff22ea4a7 100644
+--- a/tests/go.mod
++++ b/tests/go.mod
+@@ -232,7 +232,7 @@ replace (
+ 	github.com/gin-gonic/gin => github.com/gin-gonic/gin v1.9.0
+ )
+ 
+-replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730
++replace github.com/cometbft/cometbft => github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3
+ 
+ replace github.com/dgrijalva/jwt-go => github.com/golang-jwt/jwt/v4 v4.4.2
+ 
+diff --git a/tests/go.sum b/tests/go.sum
+index 423d3463d399a4ed3292130dadfc43cd04bb99c2..05c99e621fd66464859d15202e9fa3eaf79f277a 100644
+--- a/tests/go.sum
++++ b/tests/go.sum
+@@ -531,8 +531,8 @@ github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHm
+ github.com/jtolds/gls v4.20.0+incompatible/go.mod h1:QJZ7F/aHp+rZTRtaJ1ow/lLfFfVYBRgL+9YlvaHOwJU=
+ github.com/julienschmidt/httprouter v1.2.0/go.mod h1:SYymIcj16QtmaHHD7aYtjjsJG7VTCxuUUipMqKk8s4w=
+ github.com/julienschmidt/httprouter v1.3.0/go.mod h1:JR6WtHb+2LUe8TCKY3cZOxFyyO8IZAc4RVcycCCAKdM=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730 h1:tYldPzFWiVyODMPJsKK5SBXtazh6hkiy5K/ASQF6w0I=
+-github.com/kava-labs/cometbft v0.37.19-0.20261129184806-fefef6ea6730/go.mod h1:P/2rs8aIkq/RQxhs9jyGPS9B9K7Gr8codRbP6fvzVnA=
++github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3 h1:5n94QObvLWlaqwYYyatpxpo7EY16vgaOalOO7rYIkb0=
++github.com/kava-labs/cometbft v0.37.19-0.20261129212213-b251b16811f3/go.mod h1:P/2rs8aIkq/RQxhs9jyGPS9B9K7Gr8codRbP6fvzVnA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5 h1:CvNd6LPPCsKZGa5ZqGSVEQ5zeFTP3rAJZ+YUnR/pciA=
+ github.com/kava-labs/iavl v1.1.3-0.20261128222702-50291d68ddd5/go.mod h1:WAKn39giYPVB7P6/sYwFBjii8UfuMrGcLS8Y1MSCRhc=
+ github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=

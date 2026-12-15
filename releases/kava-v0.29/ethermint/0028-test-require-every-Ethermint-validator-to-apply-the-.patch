@@ -1,0 +1,96 @@
+From dbe23281dff8072d4cdc2c6810eeddaf2115e3b8 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Tue, 1 Dec 2026 20:17:29 -0700
+Subject: [PATCH] test: require every Ethermint validator to apply the
+ candidate upgrade
+
+---
+ .github/workflows/test.yml                    |  4 +++
+ .../configs/upgrade-test-package.nix          |  6 ++++
+ tests/integration_tests/test_upgrade.py       | 32 +++++++++++++------
+ 3 files changed, 32 insertions(+), 10 deletions(-)
+
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index f84f6751b97908977dfb385393edd006e050e705..28696945930f8acfb950ecaea373921b5373936d 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -86,6 +86,10 @@ jobs:
+             **/**.go
+             go.mod
+             go.sum
++            gomod2nix.toml
++            **/*.nix
++            tests/integration_tests/**
++            scripts/run-integration-tests.sh
+       - uses: actions/setup-go@v6
+         with:
+           go-version-file: go.mod
+diff --git a/tests/integration_tests/configs/upgrade-test-package.nix b/tests/integration_tests/configs/upgrade-test-package.nix
+index 3ba0cf0b21cc6ad2d81325d6f57bc9507c965a3d..0f9932826721431d818acd9ccaffb1073ac2d36a 100644
+--- a/tests/integration_tests/configs/upgrade-test-package.nix
++++ b/tests/integration_tests/configs/upgrade-test-package.nix
+@@ -4,6 +4,12 @@ let
+   released = pkgs.buildGo121Module rec {
+     name = "ethermintd";
+     src = fetchEthermint "60c4f850ac0bddce2d584feed4f5ac82c9df7c9c";
++    # Only the candidate should recognize the plan proposed by this test.
++    postPatch = ''
++      substituteInPlace app/upgrades.go \
++        --replace '"integration-test-upgrade"' '"historical-test-upgrade"'
++      grep -Fq 'planName := "historical-test-upgrade"' app/upgrades.go
++    '';
+     subPackages = [ "cmd/ethermintd" ];
+     vendorSha256 = "sha256-5JXFuwzTYPc71uPK8OMtc6dmlF6/Lj4TcMCP3GTG76U=";
+     doCheck = false;
+diff --git a/tests/integration_tests/test_upgrade.py b/tests/integration_tests/test_upgrade.py
+index 6e3f5dcbe208cf3e3fb22ba4b5be4112df3985b6..c2bbd3ef717884351107ce79f552d05b3bc59cf6 100644
+--- a/tests/integration_tests/test_upgrade.py
++++ b/tests/integration_tests/test_upgrade.py
+@@ -100,7 +100,15 @@ def test_cosmovisor_upgrade(custom_ethermint: Ethermint):
+     old_erc20_balance = contract.caller.balanceOf(ADDRS["validator"])
+     print("old values", old_height, old_balance, old_base_fee)
+ 
+-    target_height = w3.eth.block_number + 10
++    genesis_binary = Path(custom_ethermint.chain_binary)
++    current_binaries = [
++        custom_ethermint.base_dir / f"node{i}/cosmovisor/current/bin/ethermintd"
++        for i in range(len(custom_ethermint.config["validators"]))
++    ]
++    for binary in current_binaries:
++        assert binary.samefile(genesis_binary)
++
++    target_height = w3.eth.block_number + 30
+     print("upgrade height", target_height)
+ 
+     plan_name = "integration-test-upgrade"
+@@ -120,17 +128,21 @@ def test_cosmovisor_upgrade(custom_ethermint: Ethermint):
+     time.sleep(5)
+     approve_proposal(custom_ethermint, rsp)
+ 
+-    # update cli chain binary
+-    custom_ethermint.chain_binary = (
+-        Path(custom_ethermint.chain_binary).parent.parent.parent
+-        / f"{plan_name}/bin/ethermintd"
+-    )
++    candidate = genesis_binary.parents[2] / plan_name / "bin/ethermintd"
++    assert not candidate.samefile(genesis_binary)
++    custom_ethermint.chain_binary = candidate
++    for i, binary in enumerate(current_binaries):
++        node_cli = custom_ethermint.cosmos_cli(i)
++        wait_for_block(node_cli, target_height + 1, timeout=480)
++        assert binary.samefile(candidate)
++        applied = json.loads(
++            node_cli.raw(
++                "query", "upgrade", "applied", plan_name, node=node_cli.node_rpc
++            )
++        )
++        assert int(applied["header"]["height"]) == target_height
+     cli = custom_ethermint.cosmos_cli()
+ 
+-    # block should pass the target height
+-    wait_for_block(cli, target_height + 1, timeout=480)
+-    wait_for_port(ports.rpc_port(custom_ethermint.base_port(0)))
+-
+     # test migrate keystore
+     cli.migrate_keystore()
+ 

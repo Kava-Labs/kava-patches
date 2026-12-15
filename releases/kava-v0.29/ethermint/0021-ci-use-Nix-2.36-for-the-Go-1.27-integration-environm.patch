@@ -1,0 +1,35 @@
+From 4846d168dbe9c215732ac6c1113cf547688a7333 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Sun, 29 Nov 2026 11:27:51 -0700
+Subject: [PATCH 21/22] ci: use Nix 2.36 for the Go 1.27 integration
+ environment
+
+---
+ .github/workflows/test.yml | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index 45315dd496ea3ebf48407c959f991ed9d0d49cda..f84f6751b97908977dfb385393edd006e050e705 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -90,7 +90,7 @@ jobs:
+         with:
+           go-version-file: go.mod
+ 
+-      - uses: nixbuild/nix-quick-install-action@v26
++      - uses: nixbuild/nix-quick-install-action@v36
+       - name: Restore and cache Nix store
+         uses: nix-community/cache-nix-action@v5
+         with:
+@@ -106,7 +106,10 @@ jobs:
+         if: env.GIT_DIFF
+       - name: "Tar debug files"
+         if: failure()
+-        run: tar cfz debug_files.tar.gz -C /tmp/pytest-of-runner .
++        run: |
++          if [ -d /tmp/pytest-of-runner ]; then
++            tar cfz debug_files.tar.gz -C /tmp/pytest-of-runner .
++          fi
+       - uses: actions/upload-artifact@v4
+         if: failure()
+         with:
