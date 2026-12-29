@@ -1,0 +1,134 @@
+From ad44a04e003d75b0045b9382e129bcb9035a3da2 Mon Sep 17 00:00:00 2001
+From: Alex | Cosmos Labs <alex@cosmoslabs.io>
+Date: Mon, 23 Feb 2026 15:56:22 -0500
+Subject: [PATCH] fix(evidence): verify validator public keys against their
+ addresses
+
+Backport the evidence checks and regression from CometBFT #5639
+(v0.38.22) to the Kava v0.37.18 fork. Leave the unrelated logging,
+lint configuration and changelog changes upstream.
+
+Extend the regression to check block validation, missing public keys,
+an empty pending pool after rejection and subsequent valid admission.
+
+Upstream: https://github.com/cometbft/cometbft/commit/790c05780bc24e849dc3f91c25323fe5d423c96c
+Original-commit: 425f8c0674c13db423b3e0ef6e9379eb1e8a38ed
+---
+ evidence/verify.go      | 22 +++++++++++---
+ evidence/verify_test.go | 63 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 81 insertions(+), 4 deletions(-)
+
+diff --git a/evidence/verify.go b/evidence/verify.go
+index a8baab8f40eada508372e20ab0bd1907a66e2826..e44c4a7c9be5e53b4935aa4fce0da8ae12c61158 100644
+--- a/evidence/verify.go
++++ b/evidence/verify.go
+@@ -253,17 +253,31 @@ func validateABCIEvidence(
+ 	}
+ 
+ 	for idx, val := range validators {
+-		if !bytes.Equal(ev.ByzantineValidators[idx].Address, val.Address) {
++		evByz := ev.ByzantineValidators[idx]
++		if !bytes.Equal(evByz.Address, val.Address) {
+ 			return fmt.Errorf(
+ 				"evidence contained an unexpected byzantine validator address; expected: %v, got: %v",
+-				val.Address, ev.ByzantineValidators[idx].Address,
++				val.Address, evByz.Address,
+ 			)
+ 		}
+ 
+-		if ev.ByzantineValidators[idx].VotingPower != val.VotingPower {
++		if evByz.VotingPower != val.VotingPower {
+ 			return fmt.Errorf(
+ 				"evidence contained unexpected byzantine validator power; expected %d, got %d",
+-				val.VotingPower, ev.ByzantineValidators[idx].VotingPower,
++				val.VotingPower, evByz.VotingPower,
++			)
++		}
++
++		// Ensure Address is derived from PubKey to prevent pubkey-swap attacks that
++		// would redirect ABCI misbehavior to an innocent validator (ABCI uses
++		// PubKey.Address(), not the Address field).
++		if evByz.PubKey == nil {
++			return fmt.Errorf("byzantine validator at index %d has nil pubkey", idx)
++		}
++		if !bytes.Equal(evByz.Address, evByz.PubKey.Address()) {
++			return fmt.Errorf(
++				"byzantine validator at index %d has address %X that does not match pubkey address %X",
++				idx, evByz.Address, evByz.PubKey.Address(),
+ 			)
+ 		}
+ 	}
+diff --git a/evidence/verify_test.go b/evidence/verify_test.go
+index 7d3dbc5e9a95f97719c94633004b39b203017889..a2b96817fc44a569c0b339e4808dbad0f4472b7e 100644
+--- a/evidence/verify_test.go
++++ b/evidence/verify_test.go
+@@ -132,6 +132,69 @@ func TestVerify_LunaticAttackAgainstState(t *testing.T) {
+ 	ev.TotalVotingPower = common.ValidatorSet.TotalVotingPower()
+ }
+ 
++func TestVerify_LunaticAttack_ByzantineValidatorPubKeySwapRedirectsABCIMisbehavior(t *testing.T) {
++	const (
++		height       int64 = 10
++		commonHeight int64 = 4
++		totalVals          = 10
++		byzVals            = 4
++	)
++	attackTime := defaultEvidenceTime.Add(1 * time.Hour)
++
++	ev, trusted, common := makeLunaticEvidence(
++		t, height, commonHeight, totalVals, byzVals, totalVals-byzVals, defaultEvidenceTime, attackTime)
++
++	require.Len(t, ev.ByzantineValidators, byzVals)
++	require.GreaterOrEqual(t, common.ValidatorSet.Size(), byzVals*2)
++	otherVals := common.ValidatorSet.Validators[byzVals : byzVals+byzVals]
++
++	origByz := ev.ByzantineValidators
++	modifiedByz := make([]*types.Validator, len(origByz))
++	for i := range origByz {
++		orig := origByz[i]
++		other := otherVals[i]
++		modifiedByz[i] = &types.Validator{
++			Address:          orig.Address,
++			PubKey:           other.PubKey,
++			VotingPower:      orig.VotingPower,
++			ProposerPriority: orig.ProposerPriority,
++		}
++	}
++	ev.ByzantineValidators = modifiedByz
++
++	state := sm.State{
++		LastBlockTime:   defaultEvidenceTime.Add(2 * time.Hour),
++		LastBlockHeight: height + 1,
++		ConsensusParams: *types.DefaultConsensusParams(),
++	}
++	stateStore := &smmocks.Store{}
++	stateStore.On("LoadValidators", commonHeight).Return(common.ValidatorSet, nil)
++	stateStore.On("Load").Return(state, nil)
++	blockStore := &mocks.BlockStore{}
++	blockStore.On("LoadBlockMeta", commonHeight).Return(&types.BlockMeta{Header: *common.Header})
++	blockStore.On("LoadBlockMeta", height).Return(&types.BlockMeta{Header: *trusted.Header})
++	blockStore.On("LoadBlockCommit", commonHeight).Return(common.Commit)
++	blockStore.On("LoadBlockCommit", height).Return(trusted.Commit)
++
++	pool, err := evidence.NewPool(dbm.NewMemDB(), stateStore, blockStore)
++	require.NoError(t, err)
++	pool.SetLogger(log.TestingLogger())
++
++	err = pool.AddEvidence(ev)
++	require.Error(t, err)
++	require.Contains(t, err.Error(), "does not match pubkey address")
++	require.ErrorContains(t, pool.CheckEvidence(types.EvidenceList{ev}), "does not match pubkey address")
++
++	ev.ByzantineValidators[0].PubKey = nil
++	require.ErrorContains(t, pool.CheckEvidence(types.EvidenceList{ev}), "has nil pubkey")
++	require.Zero(t, pool.Size())
++
++	// The original evidence has the same ID and must still be accepted.
++	ev.ByzantineValidators = origByz
++	require.NoError(t, pool.AddEvidence(ev))
++	require.EqualValues(t, 1, pool.Size())
++}
++
+ func TestVerify_ForwardLunaticAttack(t *testing.T) {
+ 	const (
+ 		nodeHeight   int64 = 8

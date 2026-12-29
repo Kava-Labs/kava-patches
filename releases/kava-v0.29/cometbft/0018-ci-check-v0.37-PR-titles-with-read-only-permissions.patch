@@ -1,0 +1,51 @@
+From 6811c668e686471e9709f391b2df36815e8d22d1 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Mon, 28 Dec 2026 12:21:42 -0700
+Subject: [PATCH] ci: check v0.37 PR titles with read-only permissions
+
+Keep the same title check on this target branch when the default branch moves off pull_request_target. Match the allowed types and Kava's pinned read-only action.
+---
+ .github/workflows/conventional-pr-title.yml | 34 +++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+ create mode 100644 .github/workflows/conventional-pr-title.yml
+
+diff --git a/.github/workflows/conventional-pr-title.yml b/.github/workflows/conventional-pr-title.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..53186e9def436f98e07d12159ccb833aeef8f55d
+--- /dev/null
++++ b/.github/workflows/conventional-pr-title.yml
+@@ -0,0 +1,34 @@
++name: "Conventional PR Title"
++
++on:
++  pull_request:
++    types:
++      - opened
++      - edited
++      - synchronize
++
++permissions:
++  pull-requests: read
++
++jobs:
++  main:
++    name: Validate PR title
++    runs-on: ubuntu-latest
++    steps:
++      - uses: amannn/action-semantic-pull-request@0723387faaf9b38adef4775cd42cfd5155ed6017 # v5.5.3
++        env:
++          GITHUB_TOKEN: ${{ github.token }}
++        with:
++          types: |
++              feat
++              fix
++              build
++              chore
++              ci
++              docs
++              refactor
++              perf
++              test
++              revert
++              spec
++              merge

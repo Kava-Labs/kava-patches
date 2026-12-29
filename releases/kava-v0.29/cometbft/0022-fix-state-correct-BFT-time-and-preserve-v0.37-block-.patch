@@ -1,0 +1,408 @@
+From 1a1076ed0c05753975fdbaac0cce4f1e16132ac1 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Mon, 28 Dec 2026 13:54:08 -0700
+Subject: [PATCH] fix(state): correct BFT time and preserve v0.37 block
+ validation
+
+Backport both time changes from CometBFT v0.38.27 together. Proposers
+use a strict majority of the power voting for the block, with upstream
+Time.Before ordering. Validate pre-upgrade blocks using the exact v0.37
+median as a fallback, including nil precommits and UnixNano ordering.
+Keep the monotonicity, genesis time and full commit checks.
+
+Adapt the upstream tests for regular v0.37 commits and check signed
+proposals, nil and absent votes, and chronological timestamp ordering.
+
+Upstream: https://github.com/cometbft/cometbft/commit/acdddac31f1df2cf15287c4c92e939a018fc754e
+Upstream: https://github.com/cometbft/cometbft/commit/d8b3e66d94207b4409547c8d6f4630ee3d6af19e
+Co-authored-by: cosmos-security-patch-promotion[bot] <338857025+cosmos-security-patch-promotion[bot]@users.noreply.github.com>
+Co-authored-by: Alex | Cosmos Labs <alex@cosmoslabs.io>
+---
+ state/state.go           |  31 +++++++--
+ state/state_test.go      |  34 +++++++++-
+ state/validation.go      |  15 +++--
+ state/validation_test.go | 137 +++++++++++++++++++++++++++++++++++++++
+ types/time/time.go       |  29 +++++++++
+ types/time/time_test.go  |  46 +++++++++++++
+ 6 files changed, 282 insertions(+), 10 deletions(-)
+
+diff --git a/state/state.go b/state/state.go
+index 6cbf543d98c99195ecd0933b88b20a7e8a35db49..dc14be69030ed280720bb98530db1bfb438c7f71 100644
+--- a/state/state.go
++++ b/state/state.go
+@@ -266,16 +266,15 @@ func (state State) MakeBlock(
+ 	return block, nil
+ }
+ 
+-// MedianTime computes a median time for a given Commit (based on Timestamp field of votes messages) and the
+-// corresponding validator set. The computed time is always between timestamps of
+-// the votes sent by honest processes, i.e., a faulty processes can not arbitrarily increase or decrease the
+-// computed value.
++// MedianTime returns the weighted median of timestamps from precommits for the block.
++// Proposers use this rule even when an older block time would also validate.
+ func MedianTime(commit *types.Commit, validators *types.ValidatorSet) (time.Time, error) {
+ 	weightedTimes := make([]*cmttime.WeightedTime, len(commit.Signatures))
+ 	totalVotingPower := int64(0)
+ 
+ 	for i, commitSig := range commit.Signatures {
+-		if commitSig.Absent() {
++		// Count the same power as VerifyCommit, excluding nil and absent votes.
++		if commitSig.BlockIDFlag != types.BlockIDFlagCommit {
+ 			continue
+ 		}
+ 		_, validator := validators.GetByAddress(commitSig.ValidatorAddress)
+@@ -291,6 +290,28 @@ func MedianTime(commit *types.Commit, validators *types.ValidatorSet) (time.Time
+ 	return cmttime.WeightedMedian(weightedTimes, totalVotingPower), nil
+ }
+ 
++// MedianTimeLegacy reproduces the v0.37 block time for validation only.
++// Nil precommits contribute their timestamps and power. Absent votes do not.
++func MedianTimeLegacy(commit *types.Commit, validators *types.ValidatorSet) (time.Time, error) {
++	weightedTimes := make([]*cmttime.WeightedTime, len(commit.Signatures))
++	totalVotingPower := int64(0)
++
++	for i, commitSig := range commit.Signatures {
++		if commitSig.BlockIDFlag == types.BlockIDFlagAbsent {
++			continue
++		}
++		_, validator := validators.GetByAddress(commitSig.ValidatorAddress)
++		if validator == nil {
++			return time.Time{}, fmt.Errorf("commit validator not found in validator set: %X",
++				commitSig.ValidatorAddress)
++		}
++		totalVotingPower += validator.VotingPower
++		weightedTimes[i] = cmttime.NewWeightedTime(commitSig.Timestamp, validator.VotingPower)
++	}
++
++	return cmttime.WeightedMedianLegacy(weightedTimes, totalVotingPower), nil
++}
++
+ //------------------------------------------------------------------------
+ // Genesis
+ 
+diff --git a/state/state_test.go b/state/state_test.go
+index 7bb593238e1b7219296c2c2f38e3e0ae0137e326..7a4ebff2618a53f681426e8b53344ad7d4eb0cbd 100644
+--- a/state/state_test.go
++++ b/state/state_test.go
+@@ -1203,6 +1203,8 @@ func TestMedianTime(t *testing.T) {
+ 		_, err := sm.MedianTime(commit, vals)
+ 		require.Error(t, err)
+ 		require.Contains(t, err.Error(), "commit validator not found in validator set")
++		_, err = sm.MedianTimeLegacy(commit, vals)
++		require.ErrorContains(t, err, "commit validator not found in validator set")
+ 	})
+ 
+ 	t.Run("not all validators present", func(t *testing.T) {
+@@ -1225,6 +1227,36 @@ func TestMedianTime(t *testing.T) {
+ 
+ 		medianTime, err := sm.MedianTime(commit, vals)
+ 		require.NoError(t, err)
+-		require.Equal(t, medianTime, now)
++		require.Equal(t, medianTime, now.Add(1*time.Minute))
++	})
++
++	t.Run("nil precommits excluded from median time", func(t *testing.T) {
++		now := time.Now()
++		// VerifyCommit checks the nil vote's signature but excludes its power.
++		// Including val3's earlier timestamp would shift the median to now.
++		commit := &types.Commit{
++			Height: 1,
++			Signatures: []types.CommitSig{
++				{
++					BlockIDFlag:      types.BlockIDFlagCommit,
++					ValidatorAddress: val1.Address,
++					Timestamp:        now,
++				},
++				{
++					BlockIDFlag:      types.BlockIDFlagCommit,
++					ValidatorAddress: val2.Address,
++					Timestamp:        now.Add(1 * time.Minute),
++				},
++				{
++					BlockIDFlag:      types.BlockIDFlagNil,
++					ValidatorAddress: val3.Address,
++					Timestamp:        now.Add(-100 * time.Minute),
++				},
++			},
++		}
++
++		medianTime, err := sm.MedianTime(commit, vals)
++		require.NoError(t, err)
++		require.Equal(t, now.Add(1*time.Minute), medianTime)
+ 	})
+ }
+diff --git a/state/validation.go b/state/validation.go
+index 81b3631b32a08510e4b4124a201d7d8c3438cbdb..b800766bb89480564f63686ea2af95a96ba2a546 100644
+--- a/state/validation.go
++++ b/state/validation.go
+@@ -124,10 +124,17 @@ func validateBlock(state State, block *types.Block) error {
+ 			return fmt.Errorf("error validating block while calculating median time: %w", err)
+ 		}
+ 		if !block.Time.Equal(medianTime) {
+-			return fmt.Errorf("invalid block time. Expected %v, got %v",
+-				medianTime,
+-				block.Time,
+-			)
++			// Pre-upgrade blocks must still validate during replay and block sync.
++			legacyTime, err := MedianTimeLegacy(block.LastCommit, state.LastValidators)
++			if err != nil {
++				return fmt.Errorf("error validating block while calculating legacy median time: %w", err)
++			}
++			if !block.Time.Equal(legacyTime) {
++				return fmt.Errorf("invalid block time. Expected %v, got %v",
++					medianTime,
++					block.Time,
++				)
++			}
+ 		}
+ 
+ 	case block.Height == state.InitialHeight:
+diff --git a/state/validation_test.go b/state/validation_test.go
+index e81ac9a91732df07dadd7ba0d9a76497c0973f1f..3f0d53ed0c5e1221d75bdc28eee40d09a6e632d1 100644
+--- a/state/validation_test.go
++++ b/state/validation_test.go
+@@ -13,6 +13,7 @@ import (
+ 	"github.com/cometbft/cometbft/crypto/tmhash"
+ 	"github.com/cometbft/cometbft/internal/test"
+ 	"github.com/cometbft/cometbft/libs/log"
++	"github.com/cometbft/cometbft/mempool"
+ 	mpmocks "github.com/cometbft/cometbft/mempool/mocks"
+ 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+ 	sm "github.com/cometbft/cometbft/state"
+@@ -465,3 +466,139 @@ func TestValidateBlockInvalidCommit(t *testing.T) {
+ 		require.Contains(t, err.Error(), "commit validator not found in validator set")
+ 	})
+ }
++
++// makeCommitWithTimes signs a precommit from every validator in state.LastValidators
++// for the last block, with the given timestamps in validator index order.
++func makeCommitWithTimes(
++	t *testing.T,
++	state sm.State,
++	privVals map[string]types.PrivValidator,
++	times []time.Time,
++) *types.Commit {
++	t.Helper()
++	vals := state.LastValidators
++	require.Len(t, times, vals.Size())
++	sigs := make([]types.CommitSig, vals.Size())
++	for i := 0; i < vals.Size(); i++ {
++		_, val := vals.GetByIndex(int32(i))
++		vote, err := types.MakeVote(state.LastBlockHeight, state.LastBlockID, vals,
++			privVals[val.Address.String()], state.ChainID, times[i])
++		require.NoError(t, err)
++		sigs[i] = vote.CommitSig()
++	}
++	return types.NewCommit(state.LastBlockHeight, 0, state.LastBlockID, sigs)
++}
++
++// Four equal validators make the two rules disagree. Historical blocks must
++// still validate on restart and in block sync.
++func TestValidateBlockTimePreFixMedian(t *testing.T) {
++	proxyApp := newTestApp()
++	require.NoError(t, proxyApp.Start())
++	defer proxyApp.Stop() //nolint:errcheck // ignore for tests
++
++	state, stateDB, privVals := makeState(4, 1)
++	blockExec := sm.NewBlockExecutor(
++		sm.NewStore(stateDB, sm.StoreOptions{}),
++		log.TestingLogger(),
++		proxyApp.Consensus(),
++		&mempool.NopMempool{},
++		sm.EmptyEvidencePool{},
++	)
++	lastCommit := &types.Commit{}
++	for height := int64(1); height < 3; height++ {
++		var err error
++		state, _, lastCommit, err = makeAndCommitGoodBlock(
++			state, height, lastCommit, state.Validators.GetProposer().Address, blockExec, privVals, nil)
++		require.NoError(t, err, "height %d", height)
++	}
++
++	t.Run("block time matches the pre-fix median", func(t *testing.T) {
++		base := state.LastBlockTime.Add(time.Second)
++		commit := makeCommitWithTimes(t, state, privVals, []time.Time{
++			base, base.Add(time.Millisecond), base.Add(2 * time.Millisecond), base.Add(3 * time.Millisecond),
++		})
++
++		medianTime, err := sm.MedianTime(commit, state.LastValidators)
++		require.NoError(t, err)
++		legacyTime, err := sm.MedianTimeLegacy(commit, state.LastValidators)
++		require.NoError(t, err)
++		require.Equal(t, base.Add(2*time.Millisecond), medianTime)
++		require.Equal(t, base.Add(time.Millisecond), legacyTime)
++
++		// Use fresh blocks for each timestamp because a block caches its hash.
++		block, err := blockExec.CreateProposalBlock(3, state, commit, state.Validators.GetProposer().Address)
++		require.NoError(t, err)
++		require.Equal(t, medianTime, block.Time, "proposers use the new median")
++		require.NoError(t, blockExec.ValidateBlock(state, block))
++
++		legacyBlock, err := makeBlock(state, 3, commit)
++		require.NoError(t, err)
++		legacyBlock.Time = legacyTime
++		require.NoError(t, blockExec.ValidateBlock(state, legacyBlock))
++
++		otherBlock, err := makeBlock(state, 3, commit)
++		require.NoError(t, err)
++		otherBlock.Time = base.Add(time.Second)
++		require.ErrorContains(t, blockExec.ValidateBlock(state, otherBlock), "invalid block time")
++	})
++
++	t.Run("nil and absent precommits differ only under the old rule", func(t *testing.T) {
++		base := state.LastBlockTime.Add(time.Second)
++		times := []time.Time{
++			base, base.Add(time.Millisecond), base.Add(2 * time.Millisecond), base.Add(3 * time.Millisecond),
++		}
++		commit := makeCommitWithTimes(t, state, privVals, times)
++		_, first := state.LastValidators.GetByIndex(0)
++		nilVote, err := types.MakeVote(state.LastBlockHeight, types.BlockID{}, state.LastValidators,
++			privVals[first.Address.String()], state.ChainID, base)
++		require.NoError(t, err)
++
++		// The same three validators signed the block in both cases.
++		for _, tc := range []struct {
++			firstSig types.CommitSig
++			legacy   time.Time
++		}{
++			{nilVote.CommitSig(), times[1]},
++			{types.NewCommitSigAbsent(), times[2]},
++		} {
++			sigs := append([]types.CommitSig{tc.firstSig}, commit.Signatures[1:]...)
++			last := types.NewCommit(commit.Height, commit.Round, commit.BlockID, sigs)
++			block, err := makeBlock(state, 3, last)
++			require.NoError(t, err)
++			require.Equal(t, times[2], block.Time)
++			require.NoError(t, blockExec.ValidateBlock(state, block))
++
++			legacy, err := sm.MedianTimeLegacy(last, state.LastValidators)
++			require.NoError(t, err)
++			require.Equal(t, tc.legacy, legacy)
++			old, err := makeBlock(state, 3, last)
++			require.NoError(t, err)
++			old.Time = legacy
++			require.NoError(t, blockExec.ValidateBlock(state, old))
++		}
++	})
++
++	// The pre-fix median can select an old signed timestamp. Accepting the pre-fix
++	// median must not let such a time through: the block is rejected because its time
++	// does not advance, and the new median still gives a valid block.
++	t.Run("pre-fix median that does not advance is rejected", func(t *testing.T) {
++		base := state.LastBlockTime.Add(time.Second)
++		old := state.LastBlockTime.Add(-time.Hour)
++		commit := makeCommitWithTimes(t, state, privVals, []time.Time{
++			old, old.Add(time.Millisecond), base, base.Add(time.Millisecond),
++		})
++
++		legacyTime, err := sm.MedianTimeLegacy(commit, state.LastValidators)
++		require.NoError(t, err)
++		require.True(t, legacyTime.Before(state.LastBlockTime))
++
++		block, err := makeBlock(state, 3, commit)
++		require.NoError(t, err)
++		require.NoError(t, blockExec.ValidateBlock(state, block))
++
++		legacyBlock, err := makeBlock(state, 3, commit)
++		require.NoError(t, err)
++		legacyBlock.Time = legacyTime
++		require.ErrorContains(t, blockExec.ValidateBlock(state, legacyBlock), "not greater than last block time")
++	})
++}
+diff --git a/types/time/time.go b/types/time/time.go
+index 022bdf574f8e6c56dea570d95d27e4ece48826ea..d54bca7c86d8422d9cfede8b56198bacd7f28608 100644
+--- a/types/time/time.go
++++ b/types/time/time.go
+@@ -32,9 +32,38 @@ func NewWeightedTime(time time.Time, weight int64) *WeightedTime {
+ }
+ 
+ // WeightedMedian computes weighted median time for a given array of WeightedTime and the total voting power.
++// It returns the earliest time whose cumulative weight is strictly greater than half of totalVotingPower,
++// so that a set of times holding at most half of the weight cannot select the median on its own.
+ func WeightedMedian(weightedTimes []*WeightedTime, totalVotingPower int64) (res time.Time) {
+ 	median := totalVotingPower / 2
+ 
++	sort.Slice(weightedTimes, func(i, j int) bool {
++		if weightedTimes[i] == nil {
++			return false
++		}
++		if weightedTimes[j] == nil {
++			return true
++		}
++		return weightedTimes[i].Time.Before(weightedTimes[j].Time)
++	})
++
++	for _, weightedTime := range weightedTimes {
++		if weightedTime != nil {
++			if median < weightedTime.Weight {
++				res = weightedTime.Time
++				break
++			}
++			median -= weightedTime.Weight
++		}
++	}
++	return
++}
++
++// WeightedMedianLegacy reproduces the v0.37 median for historical block validation.
++// Keep the original UnixNano ordering and inclusive crossing at floor(totalVotingPower/2).
++func WeightedMedianLegacy(weightedTimes []*WeightedTime, totalVotingPower int64) (res time.Time) {
++	median := totalVotingPower / 2
++
+ 	sort.Slice(weightedTimes, func(i, j int) bool {
+ 		if weightedTimes[i] == nil {
+ 			return false
+diff --git a/types/time/time_test.go b/types/time/time_test.go
+index 1b1a30e5058f6614c300785bf1bd0f74cd42f546..9a28ac1df47cf63ee78ce365c17ac6c5dc1b7b98 100644
+--- a/types/time/time_test.go
++++ b/types/time/time_test.go
+@@ -54,3 +54,49 @@ func TestWeightedMedian(t *testing.T) {
+ 	assert.Equal(t, true, (median.After(t1) || median.Equal(t1)) &&
+ 		(median.Before(t4) || median.Equal(t4)))
+ }
++
++// With total power T=3k+1 and a minimum quorum of 2k+1, a faulty validator
++// holding k power (< T/3) must not be able to select the median on its own.
++func TestWeightedMedianFaultyPowerAtHalfBoundary(t *testing.T) {
++	t1 := Now()
++	old := t1.Add(-24 * time.Hour)
++	t2 := t1.Add(5 * time.Second)
++
++	m := []*WeightedTime{
++		NewWeightedTime(old, 1), // faulty process
++		NewWeightedTime(t1, 1),  // correct process
++		NewWeightedTime(t2, 1),  // correct process
++	}
++
++	median := WeightedMedian(m, 3)
++	assert.Equal(t, t1, median)
++}
++
++// WeightedMedianLegacy keeps the pre-fix inclusive crossing, so patched nodes can
++// still validate blocks that unpatched proposers built with it.
++func TestWeightedMedianLegacyKeepsInclusiveCrossing(t *testing.T) {
++	t1 := Now()
++	old := t1.Add(-24 * time.Hour)
++	t2 := t1.Add(5 * time.Second)
++
++	m := []*WeightedTime{
++		NewWeightedTime(old, 1),
++		NewWeightedTime(t1, 1),
++		NewWeightedTime(t2, 1),
++	}
++	assert.Equal(t, old, WeightedMedianLegacy(m, 3))
++	assert.Equal(t, t1, WeightedMedian(m, 3))
++}
++
++func TestWeightedMedianChronologicalOrder(t *testing.T) {
++	// The last timestamp is beyond the range representable by UnixNano.
++	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
++	next := first.Add(time.Nanosecond)
++	last := time.Date(2500, 1, 1, 0, 0, 0, 0, time.UTC)
++	times := []*WeightedTime{
++		NewWeightedTime(last, 1),
++		NewWeightedTime(next, 1),
++		NewWeightedTime(first, 2),
++	}
++	assert.Equal(t, next, WeightedMedian(times, 4))
++}

@@ -1,0 +1,194 @@
+From 1e38692ce019a0b94b05b95a7b432b2f9815cebb Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Mon, 28 Dec 2026 15:41:55 -0700
+Subject: [PATCH] fix(consensus): reject oversized proposals before updating
+ peer state
+
+Backport the early proposal part-count check from CometBFT v0.38.19.
+Keep the existing state and assembled-byte checks. Use ReceiveEnvelope
+and SendEnvelope on v0.37. Observe the receiving switch's removal reason
+in the two-node test. Check the default ceiling on both sides of the
+boundary in place of the duplicate -1 case.
+
+Upstream: https://github.com/cometbft/cometbft/commit/2cd5d91d9db3fc9f4628b1a8e7af54e724f37538
+Upstream: https://github.com/cometbft/cometbft/commit/9ff47d02e8a29bd61f523ff2cc38315556ae09ab
+Co-authored-by: Alex | Interchain Labs <alex@cosmoslabs.io>
+Co-authored-by: arsushi <richie@asymmetric.re>
+Co-authored-by: Abdul Malek <me@almk.dev>
+Co-authored-by: Matt Acciai <matt@skip.money>
+Co-authored-by: mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>
+Co-authored-by: Tyler <48813565+technicallyty@users.noreply.github.com>
+Co-authored-by: maradini77 <140460067+maradini77@users.noreply.github.com>
+---
+ consensus/proposal_test.go | 65 ++++++++++++++++++++++++++++++++++++++
+ consensus/reactor.go       | 15 +++++++++
+ types/proposal.go          | 15 +++++++++
+ types/proposal_test.go     | 27 ++++++++++++++++
+ 4 files changed, 122 insertions(+)
+ create mode 100644 consensus/proposal_test.go
+
+diff --git a/consensus/proposal_test.go b/consensus/proposal_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c4aa5723a16c5c5f971dde033bd60531b31621a
+--- /dev/null
++++ b/consensus/proposal_test.go
+@@ -0,0 +1,65 @@
++package consensus
++
++import (
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/require"
++
++	"github.com/cometbft/cometbft/p2p"
++	cmtcons "github.com/cometbft/cometbft/proto/tendermint/consensus"
++	"github.com/cometbft/cometbft/types"
++)
++
++// Observe the receiving switch's decision without competing with consensus
++// for messages on peerMsgQueue.
++type proposalReactor struct {
++	*Reactor
++	removed chan interface{}
++}
++
++func (r *proposalReactor) RemovePeer(peer p2p.Peer, reason interface{}) {
++	r.Reactor.RemovePeer(peer, reason)
++	r.removed <- reason
++}
++
++func TestRejectOversizedProposals(t *testing.T) {
++	css, cleanup := randConsensusNet(2, "proposal_limits", newMockTickerFunc(true), newKVStore)
++	defer cleanup()
++	for _, cs := range css {
++		defer func() { require.NoError(t, cs.eventBus.Stop()) }()
++		// Keep both nodes at the initial height while we send the proposal.
++		cs.decideProposal = func(int64, int32) {}
++	}
++
++	cs := css[0]
++	block, err := cs.createProposalBlock()
++	require.NoError(t, err)
++	parts, err := block.MakePartSet(types.BlockPartSizeBytes)
++	require.NoError(t, err)
++	id := types.BlockID{Hash: block.Hash(), PartSetHeader: parts.Header()}
++	maxBytes := cs.state.ConsensusParams.Block.MaxBytes
++	id.PartSetHeader.Total = uint32((maxBytes-1)/int64(types.BlockPartSizeBytes)) + 2
++	proposal := types.NewProposal(cs.Height, 0, -1, id).ToProto()
++	require.NoError(t, cs.privValidator.SignProposal(cs.state.ChainID, proposal))
++
++	reactors := make([]*proposalReactor, len(css))
++	switches := p2p.MakeConnectedSwitches(config.P2P, len(css), func(i int, sw *p2p.Switch) *p2p.Switch {
++		reactors[i] = &proposalReactor{NewReactor(css[i], false), make(chan interface{}, 1)}
++		sw.AddReactor("CONSENSUS", reactors[i])
++		return sw
++	}, p2p.Connect2Switches)
++	for _, sw := range switches {
++		defer func() { require.NoError(t, p2p.StopTestSwitch(sw)) }()
++	}
++	require.True(t, switches[0].Peers().List()[0].SendEnvelope(p2p.Envelope{
++		ChannelID: DataChannel,
++		Message:   &cmtcons.Proposal{Proposal: *proposal},
++	}))
++	select {
++	case reason := <-reactors[1].removed:
++		require.Equal(t, ErrProposalTooManyParts, reason)
++	case <-time.After(5 * time.Second):
++		t.Fatal("proposal did not cause peer removal")
++	}
++}
+diff --git a/consensus/reactor.go b/consensus/reactor.go
+index d169df4d38ad8f5eceb7cf87c98898bd777cf59e..45a3db9a3179fea830756897ec86a49ae4d72ffe 100644
+--- a/consensus/reactor.go
++++ b/consensus/reactor.go
+@@ -322,6 +322,15 @@ func (conR *Reactor) ReceiveEnvelope(e p2p.Envelope) {
+ 		}
+ 		switch msg := msg.(type) {
+ 		case *ProposalMessage:
++			conR.conS.mtx.RLock()
++			maxBytes := conR.conS.state.ConsensusParams.Block.MaxBytes
++			conR.conS.mtx.RUnlock()
++			if err := msg.Proposal.ValidateBlockSize(maxBytes); err != nil {
++				conR.Logger.Error("Rejecting oversized proposal", "peer", e.Src, "height", msg.Proposal.Height)
++				conR.Switch.StopPeerForError(e.Src, ErrProposalTooManyParts)
++				return
++			}
++
+ 			ps.SetHasProposal(msg.Proposal)
+ 			conR.conS.peerMsgQueue <- msgInfo{msg, e.Src.ID()}
+ 		case *ProposalPOLMessage:
+@@ -1625,6 +1634,12 @@ func (m *ProposalMessage) ValidateBasic() error {
+ 	return m.Proposal.ValidateBasic()
+ }
+ 
++// ValidateBlockSize checks the proposal's part count against the block byte
++// limit. A limit of -1 uses types.MaxBlockSizeBytes.
++func (m *ProposalMessage) ValidateBlockSize(maxBlockSizeBytes int64) error {
++	return m.Proposal.ValidateBlockSize(maxBlockSizeBytes)
++}
++
+ // String returns a string representation.
+ func (m *ProposalMessage) String() string {
+ 	return fmt.Sprintf("[Proposal %v]", m.Proposal)
+diff --git a/types/proposal.go b/types/proposal.go
+index 9bae5e4efa42d7b55855975bedd242ac9ae3c719..0c99d13fe5fe2a08373065490ce483ad41a4edd7 100644
+--- a/types/proposal.go
++++ b/types/proposal.go
+@@ -79,6 +79,21 @@ func (p *Proposal) ValidateBasic() error {
+ 	return nil
+ }
+ 
++// ValidateBlockSize checks the announced part count against the block byte
++// limit. A limit of -1 uses MaxBlockSizeBytes. The last part may be partial,
++// so consensus must still check the assembled byte size.
++func (p *Proposal) ValidateBlockSize(maxBlockSizeBytes int64) error {
++	if maxBlockSizeBytes == -1 {
++		maxBlockSizeBytes = int64(MaxBlockSizeBytes)
++	}
++	totalParts := int64(p.BlockID.PartSetHeader.Total)
++	maxParts := (maxBlockSizeBytes-1)/int64(BlockPartSizeBytes) + 1
++	if totalParts > maxParts {
++		return fmt.Errorf("proposal has too many parts %d (max: %d)", totalParts, maxParts)
++	}
++	return nil
++}
++
+ // String returns a string representation of the Proposal.
+ //
+ // 1. height
+diff --git a/types/proposal_test.go b/types/proposal_test.go
+index 0e7f574c4acff1a8e3ad0af9d5d7d91e33005ee6..af5493e0c037272ae76f407291d431b43d832e04 100644
+--- a/types/proposal_test.go
++++ b/types/proposal_test.go
+@@ -190,3 +190,30 @@ func TestProposalProtoBuf(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestProposalValidateBlockSize(t *testing.T) {
++	const part = int64(BlockPartSizeBytes)
++	for _, tc := range []struct {
++		name     string
++		maxBytes int64
++		parts    uint32
++		valid    bool
++	}{
++		{"under limit", 10 * part, 5, true},
++		{"over limit", 10 * part, 20, false},
++		{"max uint32", 10 * part, math.MaxUint32, false},
++		{"max uint32 with default", -1, math.MaxUint32, false},
++		{"default limit", -1, 1600, true},
++		{"above default limit", -1, 1601, false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			proposal := NewProposal(1, 0, -1, BlockID{PartSetHeader: PartSetHeader{Total: tc.parts}})
++			err := proposal.ValidateBlockSize(tc.maxBytes)
++			if tc.valid {
++				require.NoError(t, err)
++			} else {
++				require.Error(t, err)
++			}
++		})
++	}
++}
