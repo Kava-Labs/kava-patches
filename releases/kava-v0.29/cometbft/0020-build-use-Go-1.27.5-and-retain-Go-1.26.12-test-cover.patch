@@ -1,0 +1,291 @@
+From 9443461c8e335c04f77847c561588362eec08c94 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Mon, 28 Dec 2026 12:28:08 -0700
+Subject: [PATCH] build: use Go 1.27.5 and retain Go 1.26.12 test coverage
+
+Suggest Go 1.27.5 for this checkout and use it for CI, release and container builds. Keep the go 1.26.0 language requirement. Force the test step to use the installed matrix compiler so the older job cannot silently switch to the suggested toolchain.
+---
+ .github/workflows/build.yml                   | 6 +++---
+ .github/workflows/check-generated.yml         | 4 ++--
+ .github/workflows/e2e-long-37x.yml            | 2 +-
+ .github/workflows/e2e-manual-multiversion.yml | 2 +-
+ .github/workflows/e2e-manual.yml              | 2 +-
+ .github/workflows/e2e.yml                     | 2 +-
+ .github/workflows/fuzz-nightly.yml            | 2 +-
+ .github/workflows/govulncheck.yml             | 2 +-
+ .github/workflows/lint.yml                    | 2 +-
+ .github/workflows/pre-release.yml             | 2 +-
+ .github/workflows/release-version.yml         | 2 +-
+ .github/workflows/release.yml                 | 2 +-
+ .github/workflows/tests.yml                   | 5 ++++-
+ DOCKER/Dockerfile                             | 2 +-
+ go.mod                                        | 2 ++
+ scripts/proto-gen.sh                          | 2 +-
+ test/docker/Dockerfile                        | 2 +-
+ test/e2e/docker/Dockerfile                    | 2 +-
+ 18 files changed, 25 insertions(+), 20 deletions(-)
+
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index be554041426fc3a020aae88911ea7bd96c096b9e..60c4a735de84009f793555e211ec9be8e48d4db8 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -21,7 +21,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.27.4"
++          go-version: "1.27.5"
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+@@ -43,7 +43,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.27.4"
++          go-version: "1.27.5"
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+@@ -65,7 +65,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.27.4"
++          go-version: "1.27.5"
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+diff --git a/.github/workflows/check-generated.yml b/.github/workflows/check-generated.yml
+index ec378708a39e1459bb5d56c916c7609816c28443..757562df99dfa70e3bec4e811d562d82cf399880 100644
+--- a/.github/workflows/check-generated.yml
++++ b/.github/workflows/check-generated.yml
+@@ -18,7 +18,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.27.4"
++          go-version: "1.27.5"
+ 
+       - uses: actions/checkout@v6
+ 
+@@ -43,7 +43,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.27.4"
++          go-version: "1.27.5"
+ 
+       - uses: actions/checkout@v6
+         with:
+diff --git a/.github/workflows/e2e-long-37x.yml b/.github/workflows/e2e-long-37x.yml
+index 60a7bc7aa8b43738f31a0ac3619b1297cd3e0cc4..26477121def294117e643e4ddf2317e6fb423673 100644
+--- a/.github/workflows/e2e-long-37x.yml
++++ b/.github/workflows/e2e-long-37x.yml
+@@ -17,7 +17,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       - uses: actions/checkout@v6
+         with:
+diff --git a/.github/workflows/e2e-manual-multiversion.yml b/.github/workflows/e2e-manual-multiversion.yml
+index d3af5a881eb9a527c7f3f50f6409cdc1ed9df88b..e2f4b0fce0b38e88b70484c3edd2d6e523cac881 100644
+--- a/.github/workflows/e2e-manual-multiversion.yml
++++ b/.github/workflows/e2e-manual-multiversion.yml
+@@ -17,7 +17,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       - uses: actions/checkout@v6
+ 
+diff --git a/.github/workflows/e2e-manual.yml b/.github/workflows/e2e-manual.yml
+index ce18c7f40887aedea0034a8aec54f3ed21d9e4f1..ee207506b29c97d1323fa07bfaedb22dd37f8b64 100644
+--- a/.github/workflows/e2e-manual.yml
++++ b/.github/workflows/e2e-manual.yml
+@@ -17,7 +17,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       - uses: actions/checkout@v6
+ 
+diff --git a/.github/workflows/e2e.yml b/.github/workflows/e2e.yml
+index d45fefb8dbe1c918e2899c2288cf4c7900fcddf5..a41cde065ebb3d1149baebd12cecab2923fbdc21 100644
+--- a/.github/workflows/e2e.yml
++++ b/.github/workflows/e2e.yml
+@@ -15,7 +15,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+         with:
+diff --git a/.github/workflows/fuzz-nightly.yml b/.github/workflows/fuzz-nightly.yml
+index 01ed01bb85a597aba8a6ef3ac3c753d84f03255e..1750f4e8c4756d4ed66c4da64f1aed39183e1594 100644
+--- a/.github/workflows/fuzz-nightly.yml
++++ b/.github/workflows/fuzz-nightly.yml
+@@ -15,7 +15,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       - uses: actions/checkout@v6
+ 
+diff --git a/.github/workflows/govulncheck.yml b/.github/workflows/govulncheck.yml
+index c551fab9712091be52cde29b577692ca8090cb25..f6e0672788609d07ec518eb908b3c1a944378b80 100644
+--- a/.github/workflows/govulncheck.yml
++++ b/.github/workflows/govulncheck.yml
+@@ -16,7 +16,7 @@ jobs:
+     steps:
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: "1.27.4"
++          go-version: "1.27.5"
+           check-latest: true
+       - uses: actions/checkout@v6
+       - uses: technote-space/get-diff-action@v6
+diff --git a/.github/workflows/lint.yml b/.github/workflows/lint.yml
+index 4d748e77c83896a82f9f276e82efeb3eca149311..d985d845ed83b0de6dbf1a64227c746df3a4dcae 100644
+--- a/.github/workflows/lint.yml
++++ b/.github/workflows/lint.yml
+@@ -23,7 +23,7 @@ jobs:
+       - uses: actions/checkout@v6
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+       - uses: technote-space/get-diff-action@v6
+         with:
+           PATTERNS: |
+diff --git a/.github/workflows/pre-release.yml b/.github/workflows/pre-release.yml
+index 522db8b6e91ebeae67394346d80af05a85475363..c8db9cf6fa85d1b463f4c9f4955eae01fd7e6ae2 100644
+--- a/.github/workflows/pre-release.yml
++++ b/.github/workflows/pre-release.yml
+@@ -18,7 +18,7 @@ jobs:
+ 
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       # Similar check to ./release-version.yml, but enforces this when pushing
+       # tags. The ./release-version.yml check can be bypassed and is mainly
+diff --git a/.github/workflows/release-version.yml b/.github/workflows/release-version.yml
+index bacc0888ed9ddbed718397708989b75c960c68bf..01af1d89da309402a4f0ed4ea0101fca453ff303 100644
+--- a/.github/workflows/release-version.yml
++++ b/.github/workflows/release-version.yml
+@@ -15,7 +15,7 @@ jobs:
+ 
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       - name: Check version
+         run: |
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 058aee5cb3a0ba03384619a27d31a5a1b2eac36f..45ee6e4fb03fa8d32168a8d0042a9d1e8708e2a9 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -16,7 +16,7 @@ jobs:
+ 
+       - uses: actions/setup-go@v5
+         with:
+-          go-version: '1.27.4'
++          go-version: '1.27.5'
+ 
+       # Similar check to ./release-version.yml, but enforces this when pushing
+       # tags. The ./release-version.yml check can be bypassed and is mainly
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+index 088174ea4a2e7008d404ede747b90b1427f496bd..2713e1c1f10bf2739aac0050efebd7d5bd390fb3 100644
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@ -13,7 +13,7 @@ jobs:
+     strategy:
+       fail-fast: false
+       matrix:
+-        go: ["1.26.11", "1.27.4"]
++        go: ["1.26.12", "1.27.5"]
+         part: ["00", "01", "02", "03", "04", "05"]
+     steps:
+       - uses: actions/setup-go@v5
+@@ -30,6 +30,9 @@ jobs:
+             Makefile
+             .github/workflows/tests.yml
+       - name: Run Go Tests
++        env:
++          # Exercise each matrix compiler even when go.mod suggests a newer one.
++          GOTOOLCHAIN: local
+         run: |
+           make test-group-${{ matrix.part }} NUM_SPLIT=6
+         if: env.GIT_DIFF
+diff --git a/DOCKER/Dockerfile b/DOCKER/Dockerfile
+index 7aa0c02c3eafd72d2fa523558928b6cb0ccff531..48ec6c5b0ca44264c14d0fcbd4d7ac32ce97a5cf 100644
+--- a/DOCKER/Dockerfile
++++ b/DOCKER/Dockerfile
+@@ -1,6 +1,6 @@
+ # Use a build arg to ensure that both stages use the same,
+ # hopefully current, go version.
+-ARG GOLANG_BASE_IMAGE=golang:1.27.4-alpine
++ARG GOLANG_BASE_IMAGE=golang:1.27.5-alpine
+ 
+ # stage 1 Generate CometBFT Binary
+ FROM --platform=$BUILDPLATFORM $GOLANG_BASE_IMAGE as builder
+diff --git a/go.mod b/go.mod
+index c09407dc98c9adbdb15fc22b5ec8a5a5f4dddc9d..3d248695f6c19ca5bf59d780034b4a4db384ffc0 100644
+--- a/go.mod
++++ b/go.mod
+@@ -2,6 +2,8 @@ module github.com/cometbft/cometbft
+ 
+ go 1.26.0
+ 
++toolchain go1.27.5
++
+ require (
+ 	github.com/BurntSushi/toml v1.4.0
+ 	github.com/ChainSafe/go-schnorrkel v1.1.0
+diff --git a/scripts/proto-gen.sh b/scripts/proto-gen.sh
+index 6fdea4cad22e7ab54b7f4168a93fe24eef8e655c..2e33c481f2f45d1d0b1b045850dff1d0a1b7bedb 100755
+--- a/scripts/proto-gen.sh
++++ b/scripts/proto-gen.sh
+@@ -10,7 +10,7 @@ cd "$(git rev-parse --show-toplevel)"
+ 
+ # Run inside Docker to install the correct versions of the required tools
+ # without polluting the local system.
+-docker run --rm -i -v "$PWD":/w --workdir=/w golang:1.27.4-alpine sh <<"EOF"
++docker run --rm -i -v "$PWD":/w --workdir=/w golang:1.27.5-alpine sh <<"EOF"
+ apk add git make
+ 
+ go install github.com/bufbuild/buf/cmd/buf
+diff --git a/test/docker/Dockerfile b/test/docker/Dockerfile
+index 3ac3f9f675ae99e57a4e8abafffd356c55481f71..dd34462ad365df56872f953a02081cc215791a96 100644
+--- a/test/docker/Dockerfile
++++ b/test/docker/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.27.4
++FROM golang:1.27.5
+ 
+ # Grab deps (jq, hexdump, xxd, killall)
+ RUN apt-get update && \
+diff --git a/test/e2e/docker/Dockerfile b/test/e2e/docker/Dockerfile
+index b5c5cb290e5b17ef3300344c2564f643ade42fb3..938b20963c6ccf0d5af1cdb63fdf14e7855d3c21 100644
+--- a/test/e2e/docker/Dockerfile
++++ b/test/e2e/docker/Dockerfile
+@@ -1,4 +1,4 @@
+-FROM golang:1.27.4 AS go-toolchain
++FROM golang:1.27.5 AS go-toolchain
+ 
+ # We need to build in a Linux environment to support C libraries, e.g. RocksDB.
+ # We use Debian instead of Alpine, so that we can use binary database packages

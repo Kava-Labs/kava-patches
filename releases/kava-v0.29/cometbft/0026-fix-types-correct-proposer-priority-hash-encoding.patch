@@ -1,0 +1,53 @@
+From bc15041c8900f7e16c7132d8bdb45571debccf49 Mon Sep 17 00:00:00 2001
+From: Aditya Mishra <bit2swaz@gmail.com>
+Date: Tue, 10 Feb 2026 19:50:13 +0530
+Subject: [PATCH] fix(types): correct proposer priority hash encoding
+
+Advance the buffer offset for every validator so the light client
+can compare all proposer priorities. Include the upstream regression
+from CometBFT #5613.
+
+Upstream: https://github.com/cometbft/cometbft/commit/64857fd7c776fa1132bef038af23c9d3c6453d22
+---
+ types/validator_set.go      | 8 ++++----
+ types/validator_set_test.go | 6 ++++++
+ 2 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/types/validator_set.go b/types/validator_set.go
+index 74387ebf9e7f4557ae2e5e8346df38d86499781a..be3955a3f1403b9ceac6b93d1616f1e31c9fd247 100644
+--- a/types/validator_set.go
++++ b/types/validator_set.go
+@@ -385,12 +385,12 @@ func (vals *ValidatorSet) ProposerPriorityHash() []byte {
+ 	}
+ 
+ 	buf := make([]byte, binary.MaxVarintLen64*len(vals.Validators))
+-	total := 0
++	offset := 0
+ 	for _, val := range vals.Validators {
+-		n := binary.PutVarint(buf, val.ProposerPriority)
+-		total += n
++		n := binary.PutVarint(buf[offset:], val.ProposerPriority)
++		offset += n
+ 	}
+-	return tmhash.Sum(buf[:total])
++	return tmhash.Sum(buf[:offset])
+ }
+ 
+ // Iterate will run the given function over the set.
+diff --git a/types/validator_set_test.go b/types/validator_set_test.go
+index 09518a787b3dbacd354f87b2706324d519471890..811d31f5fc1390068ff52acd9066faf727cfce5a 100644
+--- a/types/validator_set_test.go
++++ b/types/validator_set_test.go
+@@ -184,6 +184,12 @@ func TestValidatorSet_ProposerPriorityHash(t *testing.T) {
+ 	vset.IncrementProposerPriority(1)
+ 	assert.Equal(t, vset.Hash(), vsetCopy.Hash())
+ 	assert.NotEqual(t, vset.ProposerPriorityHash(), vsetCopy.ProposerPriorityHash())
++
++	// Regression test for #5609: changing a validator's priority must change the hash
++	vsetCopy2 := vset.Copy()
++	vsetCopy2.Validators[1].ProposerPriority = -vset.Validators[1].ProposerPriority * 10
++	assert.NotEqual(t, vsetCopy2.Validators[1].ProposerPriority, vset.Validators[1].ProposerPriority)
++	assert.NotEqual(t, vset.ProposerPriorityHash(), vsetCopy2.ProposerPriorityHash())
+ }
+ 
+ // Test that IncrementProposerPriority requires positive times.

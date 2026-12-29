@@ -6,15 +6,27 @@
     "fork": "https://github.com/Kava-Labs/cometbft.git",
     "deployed": "v0.37.18-kava.1",
     "release_branch": "kava-v0.37.18-release-2-x",
-    "release_tag": "v0.37.18-kava.2",
-    "release_commit": "d95da6918dd1076ec04ef4fedce552ec96e913c4",
-    "review_commit": "e1429949317e515e77e1530a94b59402323ffea8",
-    "tree": "50f38e5632678072d49ea2ecb8f31f06fd816e16",
+    "release_tag": "v0.37.18-kava.3",
+    "release_commit": "57a10a30fc565aa2e5192a318895fc9184245448",
+    "review_commit": "438c250d50f563623f9e80b7e7cd0aaef5af7aae",
+    "tree": "f04e68fca72c7a1c7a2ef2adfd3ac4f3e2517429",
     "checkpoints": {
       "1": "adcc1be082079e98f8a0e38ff3f176529c7be5dc",
       "6": "514de5e74beccdea5c008bcba44cb7c00ecba719",
       "10": "9261fcc0334582ff213551eddd86571bbd9b55f3",
-      "15": "6e3540a03cf1356678ece4e35fd33660dc42d34c"
+      "15": "6e3540a03cf1356678ece4e35fd33660dc42d34c",
+      "16": "50f38e5632678072d49ea2ecb8f31f06fd816e16",
+      "17": "74d565c90d922532094de27762a68c2d3d30c763",
+      "18": "24ca102a33b5fe3432223d566af177884e8162b6",
+      "19": "7c926f97dd7751842798300afb7bc5a58557af50",
+      "20": "b5438f1fc48a83dd0e29b199dcde24afba1aef57",
+      "21": "07ec565d95706432974a3d8596a91bfa2dc8ce12",
+      "22": "0b56e64f32ff649c5e5ee0e42d3820ca73015f35",
+      "23": "9ee4c7016bdfc6e9f3b6f7e7d1e77ea1b28d0e5c",
+      "24": "6459183e9bdb97af9531c5b4e088c77cc9ca3752",
+      "25": "faad3e248ed99638751f4e66a836438f5907b387",
+      "26": "296ddd7fe446997da33ad5f5e3a6b854be3ca439",
+      "27": "f04e68fca72c7a1c7a2ef2adfd3ac4f3e2517429"
     }
   },
   "iavl": {

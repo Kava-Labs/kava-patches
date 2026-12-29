@@ -1,0 +1,333 @@
+From 57e09b671ca4c0de19130b8ba35fcb9a4d856871 Mon Sep 17 00:00:00 2001
+From: Nick DeLuca <nickdeluca08@gmail.com>
+Date: Mon, 28 Dec 2026 15:48:31 -0700
+Subject: [PATCH] fix(consensus): publish proposal limits with their effective
+ height
+
+Publish the height and maximum block bytes together when installing
+consensus state. The proposal path can check one immutable snapshot
+without waiting for the state lock during block execution. This adapts
+the intent of CometBFT #5598 to the v0.37 state lifecycle.
+
+Reject counts above the absolute ceiling at any height. When the local
+height's ceiling is lower, drop an over-limit message for another
+height without disconnecting a peer that may have different parameters.
+
+Cover parameter changes, sync, existing parts, lock independence and
+the distinction between the default helper limit and valid v0.37 params.
+
+Reference: https://github.com/cometbft/cometbft/commit/f804a6a27362a7d8934353092fb54ca15658ca01
+Inspired-by: mattac21 <matt@cosmoslabs.io>
+---
+ consensus/proposal_test.go | 161 ++++++++++++++++++++++++++++++++++++-
+ consensus/reactor.go       |  12 ++-
+ consensus/state.go         |  14 +++-
+ types/params_test.go       |   2 +
+ types/proposal_test.go     |  12 +++
+ 5 files changed, 193 insertions(+), 8 deletions(-)
+
+diff --git a/consensus/proposal_test.go b/consensus/proposal_test.go
+index 4c4aa5723a16c5c5f971dde033bd60531b31621a..f520ce77dba21a8f0a62ab0ebc6f25d8d72dab0b 100644
+--- a/consensus/proposal_test.go
++++ b/consensus/proposal_test.go
+@@ -6,8 +6,12 @@ import (
+ 
+ 	"github.com/stretchr/testify/require"
+ 
++	"github.com/cometbft/cometbft/crypto/tmhash"
++	"github.com/cometbft/cometbft/libs/bits"
+ 	"github.com/cometbft/cometbft/p2p"
++	p2pmock "github.com/cometbft/cometbft/p2p/mock"
+ 	cmtcons "github.com/cometbft/cometbft/proto/tendermint/consensus"
++	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+ 	"github.com/cometbft/cometbft/types"
+ )
+ 
+@@ -25,9 +29,9 @@ func (r *proposalReactor) RemovePeer(peer p2p.Peer, reason interface{}) {
+ 
+ func TestRejectOversizedProposals(t *testing.T) {
+ 	css, cleanup := randConsensusNet(2, "proposal_limits", newMockTickerFunc(true), newKVStore)
+-	defer cleanup()
++	t.Cleanup(cleanup)
+ 	for _, cs := range css {
+-		defer func() { require.NoError(t, cs.eventBus.Stop()) }()
++		t.Cleanup(func() { require.NoError(t, cs.eventBus.Stop()) })
+ 		// Keep both nodes at the initial height while we send the proposal.
+ 		cs.decideProposal = func(int64, int32) {}
+ 	}
+@@ -50,7 +54,7 @@ func TestRejectOversizedProposals(t *testing.T) {
+ 		return sw
+ 	}, p2p.Connect2Switches)
+ 	for _, sw := range switches {
+-		defer func() { require.NoError(t, p2p.StopTestSwitch(sw)) }()
++		t.Cleanup(func() { require.NoError(t, p2p.StopTestSwitch(sw)) })
+ 	}
+ 	require.True(t, switches[0].Peers().List()[0].SendEnvelope(p2p.Envelope{
+ 		ChannelID: DataChannel,
+@@ -63,3 +67,154 @@ func TestRejectOversizedProposals(t *testing.T) {
+ 		t.Fatal("proposal did not cause peer removal")
+ 	}
+ }
++
++// Run ReceiveEnvelope synchronously without starting consensus or gossip
++// routines. This lets us check both peer state and the undrained queue.
++func newProposalReceiver(t *testing.T) *Reactor {
++	t.Helper()
++	state, _ := randGenesisState(1, false, 10)
++	state.InitialHeight = 10
++	state.ConsensusParams.Block.MaxBytes = 200_000
++	state.ConsensusParams.Evidence.MaxBytes = 0
++	cs := NewState(config.Consensus, state, nil, nil, nil, nil)
++	r := NewReactor(cs, false)
++	r.BaseReactor = *p2p.NewBaseReactor("test", &p2p.BaseReactor{})
++	transport := p2p.NewMultiplexTransport(nil, p2p.NodeKey{}, p2p.MConnConfig(config.P2P))
++	r.SetSwitch(p2p.NewSwitch(config.P2P, transport))
++	require.NoError(t, r.Start())
++	t.Cleanup(func() { require.NoError(t, r.Stop()) })
++	return r
++}
++
++func proposalEnvelope(peer p2p.Peer, height int64, round int32, parts uint32) p2p.Envelope {
++	id := types.BlockID{
++		Hash:          tmhash.Sum([]byte("block")),
++		PartSetHeader: types.PartSetHeader{Total: parts, Hash: tmhash.Sum([]byte("parts"))},
++	}
++	p := types.NewProposal(height, round, -1, id)
++	p.Signature = []byte("signature") // Signature verification belongs to consensus.
++	return p2p.Envelope{ChannelID: DataChannel, Src: peer, Message: &cmtcons.Proposal{Proposal: *p.ToProto()}}
++}
++
++func TestProposalLimitsAtReactor(t *testing.T) {
++	const (
++		queue = iota
++		ignore
++		disconnect
++	)
++	for _, tc := range []struct {
++		name     string
++		height   int64
++		round    int32
++		parts    uint32
++		waitSync bool
++		want     int
++	}{
++		{"at limit", 10, 0, 4, false, queue},
++		{"over limit", 10, 0, 5, false, disconnect},
++		{"later round", 10, 2, 5, false, disconnect},
++		{"delayed", 9, 0, 5, false, ignore},
++		{"early", 11, 0, 5, false, ignore},
++		{"early within limit", 11, 0, 4, false, queue},
++		{"other height at absolute limit", 11, 0, 1600, false, ignore},
++		{"other height above absolute limit", 9, 0, 1601, false, disconnect},
++		{"syncing", 10, 0, 5, true, ignore},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			r := newProposalReceiver(t)
++			r.waitSync = tc.waitSync
++			peer := r.InitPeer(p2pmock.NewPeer(nil))
++			ps := peer.Get(types.PeerStateKey).(*PeerState)
++			ps.PRS.Height, ps.PRS.Round = tc.height, tc.round
++			before, err := ps.MarshalJSON()
++			require.NoError(t, err)
++			envelope := proposalEnvelope(peer, tc.height, tc.round, tc.parts)
++			r.ReceiveEnvelope(envelope)
++			require.Equal(t, tc.want != disconnect, peer.IsRunning())
++			if tc.want == queue {
++				require.Len(t, r.conS.peerMsgQueue, 1)
++				require.Equal(t, peer.ID(), (<-r.conS.peerMsgQueue).PeerID)
++				require.True(t, ps.PRS.Proposal)
++				require.Equal(t, int(tc.parts), ps.PRS.ProposalBlockParts.Size())
++				return
++			}
++			require.Empty(t, r.conS.peerMsgQueue)
++			after, err := ps.MarshalJSON()
++			require.NoError(t, err)
++			require.Equal(t, before, after)
++		})
++	}
++}
++
++func TestProposalLimitsFollowState(t *testing.T) {
++	r := newProposalReceiver(t)
++	cs := r.conS
++	peer := r.InitPeer(p2pmock.NewPeer(nil))
++	ps := peer.Get(types.PeerStateKey).(*PeerState)
++	ps.PRS.Height, ps.PRS.Round = 11, 0
++	early := proposalEnvelope(peer, 11, 0, 5)
++	r.ReceiveEnvelope(early)
++	require.Empty(t, cs.peerMsgQueue)
++	require.True(t, peer.IsRunning())
++
++	// Simulate installing the state after heights 10 and 11. The higher
++	// limit applies only at height 11.
++	advance := func(maxBytes int64) {
++		next := cs.GetState()
++		next.LastBlockHeight = cs.Height
++		next.ConsensusParams.Block.MaxBytes = maxBytes
++		cs.LastCommit = types.NewVoteSet(next.ChainID, cs.Height, 0, cmtproto.PrecommitType, next.Validators)
++		cs.updateToState(next)
++	}
++	advance(300_000)
++	larger := cs.GetState()
++	// An earlier valid-block announcement and a duplicate proposal must
++	// preserve the parts already tracked for this peer.
++	parts := bits.NewBitArray(5)
++	parts.SetIndex(0, true)
++	ps.ApplyNewValidBlockMessage(&NewValidBlockMessage{
++		Height: 11, Round: 0, BlockParts: parts,
++		BlockPartSetHeader: types.PartSetHeader{Total: 5, Hash: tmhash.Sum([]byte("parts"))},
++	})
++	r.ReceiveEnvelope(early)
++	r.ReceiveEnvelope(early)
++	require.Len(t, cs.peerMsgQueue, 2)
++	<-cs.peerMsgQueue
++	<-cs.peerMsgQueue
++	require.True(t, ps.PRS.Proposal)
++	require.True(t, ps.PRS.ProposalBlockParts.GetIndex(0))
++	ps.PRS.ProposalPOL = bits.NewBitArray(1)
++	before, err := ps.MarshalJSON()
++	require.NoError(t, err)
++
++	advance(200_000)
++	cs.updateToState(larger) // an obsolete sync update must not undo the decrease
++	r.ReceiveEnvelope(early)
++	require.True(t, peer.IsRunning())
++	require.Empty(t, cs.peerMsgQueue)
++	after, err := ps.MarshalJSON()
++	require.NoError(t, err)
++	require.Equal(t, before, after)
++	r.ReceiveEnvelope(proposalEnvelope(peer, 12, 0, 5))
++	require.False(t, peer.IsRunning())
++	require.Empty(t, cs.peerMsgQueue)
++}
++
++func TestProposalLimitsDoNotWaitForConsensusLock(t *testing.T) {
++	r := newProposalReceiver(t)
++	peer := r.InitPeer(p2pmock.NewPeer(nil))
++	msg := proposalEnvelope(peer, 10, 0, 4)
++	r.conS.mtx.Lock()
++	defer r.conS.mtx.Unlock()
++	done := make(chan struct{})
++	go func() {
++		r.ReceiveEnvelope(msg)
++		close(done)
++	}()
++	select {
++	case <-done:
++		require.Len(t, r.conS.peerMsgQueue, 1)
++	case <-time.After(5 * time.Second):
++		t.Fatal("proposal reception blocked on the consensus lock")
++	}
++}
+diff --git a/consensus/reactor.go b/consensus/reactor.go
+index 45a3db9a3179fea830756897ec86a49ae4d72ffe..98cc5e9d0488031f4d0bf5f5ab99c948af345982 100644
+--- a/consensus/reactor.go
++++ b/consensus/reactor.go
+@@ -322,10 +322,14 @@ func (conR *Reactor) ReceiveEnvelope(e p2p.Envelope) {
+ 		}
+ 		switch msg := msg.(type) {
+ 		case *ProposalMessage:
+-			conR.conS.mtx.RLock()
+-			maxBytes := conR.conS.state.ConsensusParams.Block.MaxBytes
+-			conR.conS.mtx.RUnlock()
+-			if err := msg.Proposal.ValidateBlockSize(maxBytes); err != nil {
++			limits := conR.conS.proposalLimits.Load()
++			if err := msg.ValidateBlockSize(limits.maxBytes); err != nil {
++				// MaxBytes can change at a height boundary. Drop a delayed or
++				// early proposal without blaming the peer unless it exceeds the
++				// absolute limit as well.
++				if msg.Proposal.Height != limits.height && msg.ValidateBlockSize(types.MaxBlockSizeBytes) == nil {
++					return
++				}
+ 				conR.Logger.Error("Rejecting oversized proposal", "peer", e.Src, "height", msg.Proposal.Height)
+ 				conR.Switch.StopPeerForError(e.Src, ErrProposalTooManyParts)
+ 				return
+diff --git a/consensus/state.go b/consensus/state.go
+index dcaa949c3614107164c65006e0d7044b3d881ec7..28ecc8f7614f4c8f62f775b8c45dd0467c97f6d9 100644
+--- a/consensus/state.go
++++ b/consensus/state.go
+@@ -8,6 +8,7 @@ import (
+ 	"os"
+ 	"runtime/debug"
+ 	"sort"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/cosmos/gogoproto/proto"
+@@ -72,6 +73,13 @@ type evidencePool interface {
+ 	ReportConflictingVotes(voteA, voteB *types.Vote)
+ }
+ 
++// proposalLimits is immutable. The reactor must read the height and its
++// effective byte limit together without waiting for block execution.
++type proposalLimits struct {
++	height   int64
++	maxBytes int64
++}
++
+ // State handles execution of the consensus algorithm.
+ // It processes votes and proposals, and upon reaching agreement,
+ // commits blocks to the chain and executes them against the application.
+@@ -99,7 +107,8 @@ type State struct {
+ 	// internal state
+ 	mtx cmtsync.RWMutex
+ 	cstypes.RoundState
+-	state sm.State // State until height-1.
++	state          sm.State // State until height-1.
++	proposalLimits atomic.Pointer[proposalLimits]
+ 	// privValidator pubkey, memoized for the duration of one block
+ 	// to avoid extra requests to HSM
+ 	privValidatorPubKey crypto.PubKey
+@@ -686,6 +695,9 @@ func (cs *State) updateToState(state sm.State) {
+ 	cs.TriggeredTimeoutPrecommit = false
+ 
+ 	cs.state = state
++	// Publish before advertising the new height, including on initialization
++	// and when switching from sync to consensus.
++	cs.proposalLimits.Store(&proposalLimits{height: height, maxBytes: state.ConsensusParams.Block.MaxBytes})
+ 
+ 	// Finally, broadcast RoundState
+ 	cs.newStep()
+diff --git a/types/params_test.go b/types/params_test.go
+index 226e35ab94d521743594acb309cb439da1ab8ef8..1baa6ea19a54a51c17eec6587957d915e327b313 100644
+--- a/types/params_test.go
++++ b/types/params_test.go
+@@ -38,6 +38,8 @@ func TestConsensusParamsValidation(t *testing.T) {
+ 		11: {makeParams(1, 0, 2, 0, []string{}), false},
+ 		// test invalid pubkey type provided
+ 		12: {makeParams(1, 0, 2, 0, []string{"potatoes make good pubkeys"}), false},
++		// The proposal helper's -1 fallback does not enable this parameter in v0.37.
++		13: {makeParams(-1, 0, 2, 0, valEd25519), false},
+ 	}
+ 	for i, tc := range testCases {
+ 		if tc.valid {
+diff --git a/types/proposal_test.go b/types/proposal_test.go
+index af5493e0c037272ae76f407291d431b43d832e04..99f580eb97aff6922477010ce2f68b9e44ee5ebd 100644
+--- a/types/proposal_test.go
++++ b/types/proposal_test.go
+@@ -135,6 +135,8 @@ func TestProposalValidateBasic(t *testing.T) {
+ 		{"Invalid Height", func(p *Proposal) { p.Height = -1 }, true},
+ 		{"Invalid Round", func(p *Proposal) { p.Round = -1 }, true},
+ 		{"Invalid POLRound", func(p *Proposal) { p.POLRound = -2 }, true},
++		{"Zero parts", func(p *Proposal) { p.BlockID.PartSetHeader.Total = 0 }, true},
++		{"Missing part set hash", func(p *Proposal) { p.BlockID.PartSetHeader.Hash = nil }, true},
+ 		{"Invalid BlockId", func(p *Proposal) {
+ 			p.BlockID = BlockID{[]byte{1, 2, 3}, PartSetHeader{111, []byte("blockparts")}}
+ 		}, true},
+@@ -202,6 +204,16 @@ func TestProposalValidateBlockSize(t *testing.T) {
+ 		{"under limit", 10 * part, 5, true},
+ 		{"over limit", 10 * part, 20, false},
+ 		{"max uint32", 10 * part, math.MaxUint32, false},
++		{"one byte", 1, 1, true},
++		{"one byte extra part", 1, 2, false},
++		{"below boundary", part - 1, 2, false},
++		{"exact boundary", part, 1, true},
++		{"exact boundary extra part", part, 2, false},
++		{"above boundary", part + 1, 2, true},
++		{"partial last part", 200_000, 4, true},
++		{"extra part", 200_000, 5, false},
++		{"absolute limit", MaxBlockSizeBytes, 1600, true},
++		{"above absolute limit", MaxBlockSizeBytes, 1601, false},
+ 		{"max uint32 with default", -1, math.MaxUint32, false},
+ 		{"default limit", -1, 1600, true},
+ 		{"above default limit", -1, 1601, false},

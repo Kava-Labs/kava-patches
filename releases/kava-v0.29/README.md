@@ -22,9 +22,44 @@ CometBFT patches 7–9 update the eight modules identified by the standalone sca
 
 IAVL patch 8 corrects the three upstream fixtures that launched concurrent writes to one mutable tree. It exercises each iterator API on a committed snapshot while one writer updates the working tree. The full unrestricted race suite, native and 386 suites, lint, and SDK store race tests pass locally. The deployed and candidate forks exchanged real databases in 16 combinations with matching roots and serialized membership and non-membership proofs through reopen, rollback, and pruning. The seventh patch remains a replay checkpoint for the original production port. [Integrated IAVL test PR](https://github.com/Kava-Labs/iavl/pull/5)
 
-The merged CometBFT tooling patches 11–15 apply after the four security commits. Patch 6 reproduces the merged production replay. Patch 10 reproduces the original security review. Patch 15 reproduces the merged tooling tree. Patch 16 keeps the test peer alive while the private-validator read deadline expires. The complete series matches the release PR. [Tooling review](https://github.com/Kava-Labs/cometbft/pull/8) · [Release review](https://github.com/Kava-Labs/cometbft/pull/9)
+The merged CometBFT tooling patches 11–15 apply after the four security commits. Patch 6 reproduces the merged production replay. Patch 10 reproduces the original security review. Patch 15 reproduces the merged tooling tree. Patch 16 keeps the test peer alive while the private-validator read deadline expires. It reproduces both the [reviewed head](https://github.com/Kava-Labs/cometbft/commit/e1429949317e515e77e1530a94b59402323ffea8) and the [published .2 tree](https://github.com/Kava-Labs/cometbft/commit/d95da6918dd1076ec04ef4fedce552ec96e913c4). [Tooling review](https://github.com/Kava-Labs/cometbft/pull/8) · [Release review](https://github.com/Kava-Labs/cometbft/pull/9)
 
 SDK patches 19–24 fold the reviewed tooling child into the release replay. They cover startup recovery, staking transaction confirmation, the upstream Staticmajor removal and the Go 1.27 lint inventory. The 18th patch reproduces the security head before the child merged. [SDK tooling review](https://github.com/Kava-Labs/cosmos-sdk/pull/563)
+
+## CometBFT v0.37.18-kava.3
+
+**Coordinate the binary switch at the v0.29 upgrade.** New proposers use the corrected weighted median. Validation also accepts the legacy timestamp for historical replay. A node running .1 or .2 can reject a block proposed under the corrected rule. A unilateral downgrade can leave the validator unable to replay the chain.
+
+Patches 17–27 follow [the eleven commits after .2](https://github.com/Kava-Labs/cometbft/compare/v0.37.18-kava.2...v0.37.18-kava.3) on `kava-v0.37.18-release-2-x`. Each patch records its source commit and has a tree checkpoint in `series.json`. Patch 27 reproduces both the [reviewed head](https://github.com/Kava-Labs/cometbft/commit/438c250d50f563623f9e80b7e7cd0aaef5af7aae) and the [release commit](https://github.com/Kava-Labs/cometbft/commit/57a10a30fc565aa2e5192a318895fc9184245448).
+
+| Patches | Kava review | Change and upstream source |
+| --- | --- | --- |
+| 17, 21 | [#10](https://github.com/Kava-Labs/cometbft/pull/10), [#11](https://github.com/Kava-Labs/cometbft/pull/11) | Validate signed headers and validator identity in light-client evidence. [#5757](https://github.com/cometbft/cometbft/pull/5757), [#5639](https://github.com/cometbft/cometbft/pull/5639) |
+| 18–20 | [#13](https://github.com/Kava-Labs/cometbft/pull/13), [#14](https://github.com/Kava-Labs/cometbft/pull/14) | Use read-only PR title checks, x/net v0.64.0 and Go 1.27.5. Keep Go 1.26.12 test coverage. |
+| 22 | [#15](https://github.com/Kava-Labs/cometbft/pull/15) | Correct proposal time and preserve v0.37 replay. [Median](https://github.com/cometbft/cometbft/commit/acdddac31f1df2cf15287c4c92e939a018fc754e), [validation](https://github.com/cometbft/cometbft/commit/d8b3e66d94207b4409547c8d6f4630ee3d6af19e) |
+| 23–24 | [#16](https://github.com/Kava-Labs/cometbft/pull/16) | Check proposal parts before updating peer state. Apply the limit at the matching height and round without waiting on the consensus lock. [#5407](https://github.com/cometbft/cometbft/pull/5407), [#5598](https://github.com/cometbft/cometbft/pull/5598) |
+| 25 | [#17](https://github.com/Kava-Labs/cometbft/pull/17) | Verify all present signatures before storing a commit during block sync. Keep the v0.37 catch-up target. [#5756](https://github.com/cometbft/cometbft/pull/5756) |
+| 26–27 | [#18](https://github.com/Kava-Labs/cometbft/pull/18) | Encode every proposer priority in the comparison hash and stop witness comparison after handling divergence. [#5613](https://github.com/cometbft/cometbft/pull/5613), [#5826](https://github.com/cometbft/cometbft/pull/5826) |
+
+### Public advisory review
+
+The [upstream list](https://github.com/cometbft/cometbft/security/advisories) contained 13 published advisories on December 29, 2026.
+
+| Disposition | Advisories |
+| --- | --- |
+| Inherited in v0.37.18 | [Validator and time checks](https://github.com/cometbft/cometbft/security/advisories/GHSA-c32p-wcqj-j677), [bit arrays](https://github.com/cometbft/cometbft/security/advisories/GHSA-hrhf-2vcr-ghch), [block parts](https://github.com/cometbft/cometbft/security/advisories/GHSA-r3r4-g7hq-pq4f), [peer heights](https://github.com/cometbft/cometbft/security/advisories/GHSA-22qq-3xwm-r5x4), [block sync](https://github.com/cometbft/cometbft/security/advisories/GHSA-hg58-rf2h-6rr7), [duplicate transactions](https://github.com/cometbft/cometbft/security/advisories/GHSA-w24w-wp77-qffm) and [peer-state JSON](https://github.com/cometbft/cometbft/security/advisories/GHSA-mvj3-qrqh-cjvr) |
+| Inherited with follow-ups in patches 26–27 | [State sync](https://github.com/cometbft/cometbft/security/advisories/GHSA-g5xx-c4hv-9ccc) |
+| Fixed by patch 22 | [Weighted median](https://github.com/cometbft/cometbft/security/advisories/GHSA-xhmq-g59g-c4cv) |
+| Inapplicable to v0.37 | [Extended precommits](https://github.com/cometbft/cometbft/security/advisories/GHSA-p7mv-53f2-4cwj) and [vote-extension activation](https://github.com/cometbft/cometbft/security/advisories/GHSA-qr8r-m495-7hc4) require vote extensions. |
+| Recheck at rollout | Compare both [evidence age limits](https://github.com/cometbft/cometbft/security/advisories/GHSA-555p-m4v6-cqxv) with unbonding. Rehearse [valid blocks near the byte limit](https://github.com/cometbft/cometbft/security/advisories/GHSA-hq58-p9mv-338c) under realistic network conditions. |
+
+Keep the v0.37 peer policy and validator-store reconstruction unchanged. During rehearsal, compare state-sync RPC providers with a node that stepped through the same heights. Track [upstream #6228](https://github.com/cometbft/cometbft/pull/6228) separately.
+
+### Release checks
+
+On [Kava `92e8ff91`](https://github.com/Kava-Labs/kava/commit/92e8ff91a23aaaf6d8a8d0274e9c6842c2cc90d6), the .2 and .3 builds produced identical app hashes through restart from v0.28.2 checkpoints 23,979,544, 23,979,563 and 24,069,596. The old app replayed the recorded block after each checkpoint. The upgrade runner then used empty blocks with recorded vote inputs. Separate signed fixtures confirmed that .3 validates both timestamp rules and that both older versions reject a differing corrected timestamp.
+
+In a local four-validator rehearsal, the chain resumed with three validators after the SDK halt. A delayed validator also caught up when its vote was needed to restore quorum. A fresh observer restored a snapshot using two RPC servers. Validator priorities matched a stepwise reference on this fixed validator set. Repeat with production parameters, changing validator sets and the final release binaries before activation.
 
 ## Verifying the published releases
 
@@ -32,4 +67,4 @@ The release series includes the accepted SDK and Ethermint tooling PRs, with che
 
 Run `python3 scripts/verify-release.py releases/kava-v0.29` from the registry root. For an offline replay, append `--local /path/to/kavalabs` pointing to clones that contain the upstream tags, review commits and fork tags. The verifier applies the patches with `git am`, compares the resulting tree with the reviewed commit and checks both the commit and the tree of the published tag.
 
-The four `release_tag` values match the replacements in [Kava’s dependency update](https://github.com/Kava-Labs/kava/pull/2100). Verify the [subsequent Ethermint packaging changes](../kava-v0.29-review-tools/) separately. They are outside the published module tag.
+[Kava’s original dependency update](https://github.com/Kava-Labs/kava/pull/2100) selected CometBFT .2 and the three other tags in this manifest. For .3, update the replacements and checksums in Kava and its standalone IBC tests together. Verify the [subsequent Ethermint packaging changes](../kava-v0.29-review-tools/) separately. They are outside the published module tag.
